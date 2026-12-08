@@ -1,0 +1,138 @@
+"""Region geometry, regional probability mass, and lawnmower coverage."""
+
+from dataclasses import dataclass
+from typing import Iterator, Sequence
+
+import numpy as np
+
+from .movement import MovementStep, execute_step, iter_transit_steps, require_obstacle_free
+from .state import Cell, SimulationState
+
+
+@dataclass(frozen=True)
+class Region:
+    """A rectangular region with exclusive upper bounds, like NumPy slices."""
+
+    id: int
+    r0: int
+    r1: int
+    c0: int
+    c1: int
+
+    def __post_init__(self) -> None:
+        if any(type(v) is not int or v < 0 for v in
+               (self.id, self.r0, self.r1, self.c0, self.c1)):
+            raise ValueError('Region ID and bounds must be nonnegative integers.')
+        if self.r0 >= self.r1 or self.c0 >= self.c1:
+            raise ValueError('Region must have positive height and width.')
+
+    @property
+    def entry(self) -> Cell:
+        return self.r0, self.c0
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return self.r1 - self.r0, self.c1 - self.c0
+
+    @property
+    def cell_count(self) -> int:
+        return self.shape[0] * self.shape[1]
+
+    @property
+    def slices(self) -> tuple[slice, slice]:
+        return slice(self.r0, self.r1), slice(self.c0, self.c1)
+
+
+def partition_regions(map_shape: tuple[int, int], regions_per_axis: int) -> list[Region]:
+    """Partition a map into m x m nonoverlapping rectangular regions."""
+    if len(map_shape) != 2 or any(type(n) is not int or n <= 0 for n in map_shape):
+        raise ValueError('Map shape must contain two positive integers.')
+    m = regions_per_axis
+    if type(m) is not int or not 1 <= m <= min(map_shape):
+        raise ValueError('regions_per_axis must be between 1 and the smaller map dimension.')
+
+    def boundaries(length: int) -> list[int]:
+        # length = m*q + remainder. Give the first remainder regions one
+        # extra cell, so sizes differ by at most one and no cells are lost.
+        q, remainder = divmod(length, m)
+        return [i * q + min(i, remainder) for i in range(m + 1)]
+
+    rows, cols = map_shape
+    rb, cb = boundaries(rows), boundaries(cols)
+    # Row-major IDs: region (i, j) has ID i*m + j.
+    return [Region(i * m + j, rb[i], rb[i + 1], cb[j], cb[j + 1])
+            for i in range(m) for j in range(m)]
+
+
+def region_probability_masses(belief: np.ndarray, regions: Sequence[Region]) -> np.ndarray:
+    """Return probability mass in each region, in the supplied region order."""
+    belief = np.asarray(belief)
+    if belief.ndim != 2 or not np.all(np.isfinite(belief)) or np.any(belief < 0):
+        raise ValueError('Belief must be a finite, nonnegative 2D array.')
+    rows, cols = belief.shape
+    if any(r.r1 > rows or r.c1 > cols for r in regions):
+        raise ValueError('Region lies outside the belief map.')
+    # P(region) = sum of b(row, col) over all cells in the region.
+    # Do not divide by region size or normalize again. For a normalized map
+    # and a complete partition, the regional masses already sum to one.
+    return np.array([belief[r.slices].sum(dtype=float) for r in regions], dtype=float)
+
+
+def iter_sweep_cells(region: Region) -> Iterator[Cell]:
+    """Yield lawnmower observation cells, including the top-left entry."""
+    for row in range(region.r0, region.r1):
+        # Alternate direction using the row's LOCAL index, not global parity.
+        if (row - region.r0) % 2 == 0:
+            columns = range(region.c0, region.c1)
+        else:
+            columns = range(region.c1 - 1, region.c0 - 1, -1)
+        for col in columns:
+            yield row, col
+
+
+def generate_sweep_path(region: Region) -> list[Cell]:
+    """Materialize coverage cells for inspection, plotting, or testing."""
+    return list(iter_sweep_cells(region))
+
+
+def iter_sweep_steps(state: SimulationState, region: Region) -> Iterator[MovementStep]:
+    """Generate movement after arrival at the entry, without moving the UAV."""
+    require_obstacle_free(state)
+    rows, cols = state.initial_belief.shape
+    if region.r1 > rows or region.c1 > cols:
+        raise ValueError('Region lies outside the map.')
+    if state.position != region.entry:
+        raise ValueError('UAV must be at the region entry before sweeping.')
+
+    # The entry is already reached by transit (or the UAV started there).
+    # The simulator observes it once as a sweep observation, before this loop.
+    # Every subsequent lawnmower move is horizontal or vertical, costing 1.
+    cells = iter_sweep_cells(region)
+    previous = next(cells)
+    for cell in cells:
+        yield MovementStep(previous, cell, 1.0)
+        previous = cell
+
+
+if __name__ == '__main__':
+    from .config import SimulationConfig
+
+    config = SimulationConfig(regions_per_axis=2, search_budget=20)
+    state = SimulationState(config, np.full((6, 6), 1 / 36), (0, 0))
+    regions = partition_regions(state.initial_belief.shape, config.regions_per_axis)
+    print('Regional masses:', region_probability_masses(state.current_belief, regions))
+    region = regions[0]
+    state.start_region(region.id)
+    for step in iter_transit_steps(state, region.entry):
+        if not execute_step(state, step, 'transit'):
+            raise RuntimeError('Demo budget exhausted during transit.')
+    print('Sweep path:', generate_sweep_path(region))
+    # Geometry-only demonstration: no sensor or Bayesian updates yet.
+    for step in iter_sweep_steps(state, region):
+        if not execute_step(state, step, 'sweep'):
+            break
+    else:
+        state.complete_region()
+    print('Final position:', state.position)
+    print(f'Distance traveled: {state.distance_traveled:.4f}')
+    print('Completed regions:', state.regions_completed)

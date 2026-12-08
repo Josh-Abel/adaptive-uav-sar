@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adaptive-uav-sar"
+version = "0.1.0"
+description = "Modular UAV search-and-rescue simulation under uncertain belief maps"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib>=3.7",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+analysis = [
+    "pandas>=2.0",
+    "Pillow>=10",
+    "scipy>=1.10",
+]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+sarenv = [
+    "sarenv>=0.1.7",
+]
+
+[project.scripts]
+adaptive-uav-sar = "adaptive_uav_sar.run_simulation:main"
+
+[tool.setuptools.packages.find]
+include = ["adaptive_uav_sar*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
