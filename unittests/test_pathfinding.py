@@ -3,13 +3,14 @@
 import heapq
 import math
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from adaptive_uav_sar.simulation.config import SimulationConfig
-from adaptive_uav_sar.simulation.movement import MovementStep, execute_step
-from adaptive_uav_sar.simulation.pathfinding import astar_path, octile_distance
-from adaptive_uav_sar.simulation.state import SimulationState
+from my_experiments.simulation.config import SimulationConfig
+from my_experiments.simulation.movement import MovementStep, execute_step
+from my_experiments.simulation.pathfinding import astar_path, octile_distance, reachable_cells
+from my_experiments.simulation.state import SimulationState
 
 
 class TestPathfinding(unittest.TestCase):
@@ -198,6 +199,101 @@ class TestPathfinding(unittest.TestCase):
                     self.assert_valid_route(steps, start, goal, mask)
                     self.assertAlmostEqual(math.fsum(s.distance for s in steps), expected)
                 np.testing.assert_array_equal(mask, original)
+
+
+class TestReachability(unittest.TestCase):
+    def test_open_grid(self):
+        # Every cell on an open rectangular grid is reachable.
+        mask = np.ones((4, 7), bool)
+        np.testing.assert_array_equal(reachable_cells((2, 3), mask), mask)
+
+    def test_disconnected_wall(self):
+        # Free cells on the other side of a complete wall are unreachable.
+        mask = np.ones((4, 7), bool)
+        mask[:, 3] = False
+        expected = np.zeros_like(mask)
+        expected[:, :3] = True
+        np.testing.assert_array_equal(reachable_cells((0, 0), mask), expected)
+
+    def test_wall_opening(self):
+        # A route around a wall connects all free cells.
+        mask = np.ones((5, 7), bool)
+        mask[:4, 3] = False
+        np.testing.assert_array_equal(reachable_cells((0, 0), mask), mask)
+
+    def test_corner_cutting(self):
+        # Diagonal-only contact is not a valid connection.
+        mask = np.array([[True, False], [False, True]])
+        np.testing.assert_array_equal(reachable_cells((0, 0), mask),
+                                      [[True, False], [False, False]])
+
+    def test_isolated_start(self):
+        # The start itself remains reachable even when no move is possible.
+        mask = np.zeros((3, 3), bool)
+        mask[1, 1] = True
+        np.testing.assert_array_equal(reachable_cells((1, 1), mask), mask)
+
+    def test_invalid_inputs(self):
+        # Reject invalid starts and malformed masks consistently with A*.
+        for start, mask in [((0, 0), np.zeros((2, 2), bool)),
+                            ((2, 0), np.ones((2, 2), bool)),
+                            ((True, 0), np.ones((2, 2), bool)),
+                            ((0, 0), np.ones((2, 2))),
+                            ((0, 0), np.ones((0, 2), bool)),
+                            ((0, 0), np.ones(3, bool))]:
+            with self.subTest(start=start, shape=mask.shape):
+                with self.assertRaises(ValueError):
+                    reachable_cells(start, mask)
+
+    def test_mask_unchanged(self):
+        # Return an independent read-only mask without changing the input.
+        mask = np.ones((3, 3), bool)
+        mask[0, 1] = False
+        before = mask.copy()
+        result = reachable_cells((0, 0), mask)
+        np.testing.assert_array_equal(mask, before)
+        self.assertFalse(np.shares_memory(result, mask))
+        self.assertFalse(result.flags.writeable)
+        self.assertTrue(mask.flags.writeable)
+
+    def test_state_unchanged(self):
+        # Reachability ignores zero belief and target validity, preserving caches.
+        mask = np.ones((3, 4), bool); mask[:, 2] = False
+        valid = np.ones_like(mask); valid[0, 1] = False
+        prior = np.zeros(mask.shape); prior[2, 3] = 1
+        state = SimulationState(SimulationConfig(regions_per_axis=1,
+                                start_position=(0, 0)), prior, (2, 3), valid, mask)
+        before = state.current_region_probabilities()
+        result = reachable_cells(state.position, state.uav_traversable_mask)
+        self.assertTrue(result[0, 1])
+        self.assertFalse(result[2, 3])
+        np.testing.assert_array_equal(state.current_belief, prior)
+        self.assertEqual(state.current_region_probabilities(), before)
+        self.assertEqual(state.position, (0, 0))
+        self.assertEqual(state.distance_traveled, 0)
+        self.assertEqual(state.movements, [])
+        self.assertEqual(state.observations, [])
+        self.assertEqual(state.belief_map.observations, 0)
+
+    def test_random_grids_match_astar(self):
+        # Compare BFS membership with A* route existence for every destination.
+        rng = np.random.default_rng(42)
+        for _ in range(25):
+            mask = rng.random((5, 7)) > .35
+            mask[0, 0] = True
+            result = reachable_cells((0, 0), mask)
+            for goal in np.ndindex(mask.shape):
+                self.assertEqual(bool(result[goal]),
+                                 astar_path((0, 0), goal, mask) is not None)
+
+    def test_adjacent_fast_path(self):
+        # Legal neighboring moves do not enter the A* heap search.
+        mask = np.ones((3, 3), bool)
+        with patch('my_experiments.simulation.pathfinding.heappop',
+                   side_effect=AssertionError('Heap search should not run')):
+            for goal, cost in [((0, 1), 1), ((1, 1), math.sqrt(2))]:
+                self.assertEqual(astar_path((0, 0), goal, mask),
+                                 [MovementStep((0, 0), goal, cost)])
 
 
 if __name__ == '__main__':

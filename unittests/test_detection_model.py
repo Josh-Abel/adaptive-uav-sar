@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 # from detection_model import BeliefMap, DetectionModel, ImpossibleObservationError, explicit_update
-from adaptive_uav_sar.simulation.detection_model import (
+from my_experiments.simulation.detection_model import (
     BeliefMap,
     DetectionModel,
     ImpossibleObservationError,

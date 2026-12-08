@@ -5,7 +5,7 @@ from .region_ranking import region_ranking_key
 
 
 class FixedRankedStrategy(BaseStrategy):
-    """Rank regions once per episode and repeat the same coverage cycle."""
+    """Rank accessible regions once per episode and repeat the same coverage cycle."""
 
     def __init__(self) -> None:
         self._ranking: tuple[int, ...] = ()
@@ -26,16 +26,24 @@ class FixedRankedStrategy(BaseStrategy):
             raise ValueError('Reset requires an initial episode view.')
 
         # Freeze the shared ranking using the initial position and probabilities.
-        ranked = sorted(initial_view.regions, key=region_ranking_key(initial_view))
+        # Filter candidates, not the view: the ranking key still needs the
+        # complete partition and all regional masses for its tie-breaks.
+        accessible = (region for region in initial_view.regions
+                      if region.id in initial_view.accessible_region_ids)
+        ranked = sorted(accessible, key=region_ranking_key(initial_view))
         self._ranking = tuple(region.id for region in ranked)
 
     def select_region(self, view: StrategyView) -> int:
         """Return the next region without changing the ranking or a counter."""
         if not self._ranking:
             raise RuntimeError('Call reset() before selecting a region.')
-        # After K completed sweeps, modulo K returns to the first region.
+        # Accessibility is fixed for the episode (static obstacles).
+        # After K accessible sweeps, modulo K returns to the first region.
         # Repeated calls and incomplete sweeps cannot advance the schedule.
-        return self._ranking[view.completed_sweeps % len(self._ranking)]
+        selected = self._ranking[view.completed_sweeps % len(self._ranking)]
+        if selected not in view.accessible_region_ids:
+            raise ValueError('Fixed ranking is inconsistent with accessible regions.')
+        return selected
 
 
 if __name__ == '__main__':

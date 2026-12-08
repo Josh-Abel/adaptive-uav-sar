@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from adaptive_uav_sar.simulation.probability_support import (
+from my_experiments.simulation.probability_support import (
     normalize_prior, apply_probability_cutoff, apply_probability_floor,
     preprocess_prior,
 )

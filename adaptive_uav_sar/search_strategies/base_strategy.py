@@ -18,6 +18,8 @@ class StrategyView:
     region_probabilities: Mapping[int, float]
     remaining_budget: float
     completed_sweeps: int
+    # None preserves the original all-regions default for obstacle-free callers.
+    accessible_region_ids: frozenset[int] | None = None
 
     def __post_init__(self) -> None:
         # Copy the small regional mapping so neither the caller nor the policy
@@ -26,15 +28,29 @@ class StrategyView:
         object.__setattr__(self, 'region_probabilities',
                            MappingProxyType(dict(self.region_probabilities)))
         object.__setattr__(self, 'position', tuple(self.position))
+        # Keep the complete partition for ranking and surrounding-mass ties.
+        # Only eligibility changes. Copy mutable input into an immutable set.
+        all_ids = frozenset(region.id for region in self.regions)
+        accessible = (all_ids if self.accessible_region_ids is None
+                      else frozenset(self.accessible_region_ids))
+        if any(type(region_id) is not int for region_id in accessible):
+            raise ValueError('Accessible region IDs must be integers.')
+        if not accessible or not accessible <= all_ids:
+            raise ValueError('Accessible regions must be a nonempty subset of the partition.')
+        object.__setattr__(self, 'accessible_region_ids', accessible)
 
 
 def build_strategy_view(state: SimulationState,
-                        regions: Sequence[Region]) -> StrategyView:
+                        regions: Sequence[Region], *,
+                        accessible_region_ids: frozenset[int] | None = None) -> StrategyView:
     """Simulator-side adapter; never pass the privileged state to a policy.
 
     regions: the canonical partition created once per episode using
     partition_regions(state.initial_belief.shape, state.config.regions_per_axis).
     Call before the first selection and after each completed sweep.
+    For obstacle-aware episodes, the simulator must supply the accessible IDs
+    computed once from the starting cell's reachable component. None is the
+    legacy all-regions default for obstacle-free callers. No BFS is run here.
     """
     if state.current_region is not None or state.detected or state.remaining_budget == 0:
         raise ValueError('Region selection is not allowed at this point in the mission.')
@@ -51,7 +67,8 @@ def build_strategy_view(state: SimulationState,
     return StrategyView(position=state.position, regions=tuple(regions),
                         region_probabilities=masses,
                         remaining_budget=state.remaining_budget,
-                        completed_sweeps=len(state.regions_completed))
+                        completed_sweeps=len(state.regions_completed),
+                        accessible_region_ids=accessible_region_ids)
 
 
 class BaseStrategy(ABC):
@@ -72,11 +89,11 @@ class BaseStrategy(ABC):
 
     @abstractmethod
     def select_region(self, view: StrategyView) -> int:
-        """Return a region ID from view.regions without executing any actions.
+        """Return an accessible region ID without executing any actions.
 
         Called after reset and only at decision boundaries. Repeated calls with
         the same view must not advance a fixed schedule. A fixed policy can
-        index its ranking using view.completed_sweeps modulo region count.
+        index its ranking using view.completed_sweeps modulo accessible region count.
         The simulator validates the returned ID and owns sweep completion.
         """
         raise NotImplementedError

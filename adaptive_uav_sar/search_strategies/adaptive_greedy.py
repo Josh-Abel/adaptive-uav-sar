@@ -5,7 +5,7 @@ from .region_ranking import region_ranking_key
 
 
 class AdaptiveGreedyStrategy(BaseStrategy):
-    """Select the highest-current-probability region at each decision boundary."""
+    """Select the highest-current-probability accessible region at each decision boundary."""
 
     @property
     def updates_belief(self) -> bool:
@@ -14,11 +14,13 @@ class AdaptiveGreedyStrategy(BaseStrategy):
 
     def select_region(self, view: StrategyView) -> int:
         """Return the next region ID using only the current public decision view."""
-        # No stored ranking or visit counter is needed. Consider ALL regions,
-        # including the one just completed, so immediate revisits are possible.
+        # Consider all accessible regions, including the one just completed.
+        # Keep full regional masses: inaccessible cells retain their belief.
         # min() uses the shared ranking key, whose negative mass makes the
         # largest probability the preferred choice. Unlike sorting, this is O(K).
-        return min(view.regions, key=region_ranking_key(view)).id
+        accessible = (region for region in view.regions
+                      if region.id in view.accessible_region_ids)
+        return min(accessible, key=region_ranking_key(view)).id
 
 
 if __name__ == '__main__':

@@ -1,5 +1,7 @@
 """Deterministic A* routing on a static UAV traversability grid."""
 
+from collections import deque
+from typing import Iterator
 from heapq import heappop, heappush
 from math import sqrt
 
@@ -23,6 +25,53 @@ def octile_distance(start: Cell, destination: Cell) -> float:
     return max(dr, dc) + (_DIAGONAL - 1) * min(dr, dc)
 
 
+def _validate_start(start: Cell, uav_traversable_mask: np.ndarray) -> np.ndarray:
+    """Validate shared planner inputs without copying the Boolean mask."""
+    mask = np.asarray(uav_traversable_mask)
+    if mask.ndim != 2 or not mask.size or mask.dtype != np.bool_:
+        raise ValueError('Traversability mask must be a nonempty 2D Boolean array.')
+    _check_cell(start, mask.shape)
+    if not mask[start]:
+        raise ValueError('UAV starting cell is blocked.')
+    return mask
+
+
+def _iter_neighbors(cell: Cell, mask: np.ndarray) -> Iterator[Cell]:
+    """Yield legal eight-connected neighbors in deterministic order."""
+    rows, cols = mask.shape
+    r, c = cell
+    for dr, dc in _NEIGHBORS:
+        nr, nc = r + dr, c + dc
+        if not (0 <= nr < rows and 0 <= nc < cols) or not mask[nr, nc]:
+            continue
+        # Match execute_step: both side cells must be free for a diagonal.
+        if dr and dc and not (mask[r, nc] and mask[nr, c]):
+            continue
+        yield nr, nc
+
+
+def reachable_cells(start: Cell, uav_traversable_mask: np.ndarray) -> np.ndarray:
+    """Return a Boolean mask of the start's reachable component using BFS.
+
+    The result has the same shape as the input, includes the start, and is
+    read-only for reuse throughout an episode. Neither belief nor target
+    validity is consulted. Raises ValueError for malformed inputs/blocked start.
+    """
+    mask = _validate_start(start, uav_traversable_mask)
+    reachable = np.zeros(mask.shape, dtype=bool)
+    reachable[start] = True
+    frontier = deque([start])
+    while frontier:
+        current = frontier.popleft()
+        for neighbor in _iter_neighbors(current, mask):
+            if not reachable[neighbor]:
+                # Mark when enqueued so no cell is added to the queue twice.
+                reachable[neighbor] = True
+                frontier.append(neighbor)
+    reachable.setflags(write=False)
+    return reachable
+
+
 def astar_path(start: Cell, destination: Cell,
                uav_traversable_mask: np.ndarray) -> list[MovementStep] | None:
     """Plan a shortest grid route, excluding initial occupancy.
@@ -32,19 +81,18 @@ def astar_path(start: Cell, destination: Cell,
     malformed inputs or a blocked start. The mask must remain static during
     planning. No movement, sensing, belief updates or budget checks occur here.
     """
-    mask = np.asarray(uav_traversable_mask)
-    if mask.ndim != 2 or not mask.size or mask.dtype != np.bool_:
-        raise ValueError('Traversability mask must be a nonempty 2D Boolean array.')
-    rows, cols = mask.shape
-    # Reuse the state's coordinate validator so Cell conventions agree.
-    _check_cell(start, mask.shape)
+    mask = _validate_start(start, uav_traversable_mask)
     _check_cell(destination, mask.shape)
-    if not mask[start]:
-        raise ValueError('UAV starting cell is blocked.')
     if not mask[destination]:
         return None
     if start == destination:
         return []
+
+    # A legal adjacent move is already shortest: no heap or search needed.
+    # A diagonal with a blocked side must fall through to A* for a detour.
+    if max(abs(a - b) for a, b in zip(start, destination)) == 1:
+        if destination in _iter_neighbors(start, mask):
+            return [MovementStep(start, destination, segment_length(start, destination))]
 
     # g_score stores the best known distance from start to each discovered cell.
     # Parents let us reconstruct only the chosen route, not every candidate path.
@@ -70,16 +118,8 @@ def astar_path(start: Cell, destination: Cell,
             steps.reverse()
             return steps
 
-        r, c = current
-        for dr, dc in _NEIGHBORS:
-            nr, nc = r + dr, c + dc
-            if not (0 <= nr < rows and 0 <= nc < cols) or not mask[nr, nc]:
-                continue
-            # Match execute_step: both side cells must be free for a diagonal.
-            if dr and dc and not (mask[r, nc] and mask[nr, c]):
-                continue
-            neighbor = (nr, nc)
-            candidate = g + (_DIAGONAL if dr and dc else 1.0)
+        for neighbor in _iter_neighbors(current, mask):
+            candidate = g + segment_length(current, neighbor)
             if candidate >= g_score.get(neighbor, float('inf')):
                 continue
             # A cheaper route replaces the old parent and priority. Old heap
@@ -99,6 +139,8 @@ if __name__ == '__main__':
     mask = np.ones((5, 7), dtype=bool)
     mask[:4, 3] = False
     start, goal = (1, 1), (1, 5)
+    reachable = reachable_cells(start, mask)
+    print(f'Reachable cells: {reachable.sum()} / {mask.size}')
     steps = astar_path(start, goal, mask)
     if steps is None:
         print('No route found.')

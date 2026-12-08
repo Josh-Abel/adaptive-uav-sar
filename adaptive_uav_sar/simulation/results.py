@@ -15,6 +15,7 @@ class TerminationReason(str, Enum):
     BUDGET_EXHAUSTED = 'budget_exhausted'
     IMPOSSIBLE_OBSERVATION = 'impossible_observation'
     NO_PROGRESS = 'no_progress'
+    ROUTE_FAILURE = 'route_failure'
 
 
 @dataclass(frozen=True, eq=False)

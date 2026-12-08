@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from adaptive_uav_sar.run_simulation import run_trial, summary_rows, save_trial
-from adaptive_uav_sar.simulation.config import SimulationConfig
-from adaptive_uav_sar.simulation.detection_model import DetectionModel
-from adaptive_uav_sar.simulation.probability_support import apply_probability_floor
+from my_experiments.run_simulation import run_trial, summary_rows, save_trial
+from my_experiments.simulation.config import SimulationConfig
+from my_experiments.simulation.detection_model import DetectionModel
+from my_experiments.simulation.probability_support import apply_probability_floor
 
 
 class TestRunSimulation(unittest.TestCase):
@@ -44,8 +44,8 @@ class TestRunSimulation(unittest.TestCase):
 
     def test_corruption_once(self):
         # Corruption is generated once, not separately per policy.
-        from adaptive_uav_sar.run_simulation import spatial_displacement
-        with patch('adaptive_uav_sar.run_simulation.spatial_displacement', wraps=spatial_displacement) as fn:
+        from my_experiments.run_simulation import spatial_displacement
+        with patch('my_experiments.run_simulation.spatial_displacement', wraps=spatial_displacement) as fn:
             self.make_trial()
             self.assertEqual(fn.call_count, 1)
 

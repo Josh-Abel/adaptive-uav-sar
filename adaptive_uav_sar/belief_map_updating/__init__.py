@@ -1,2 +1,0 @@
-"""Belief-map update algorithms."""
-

@@ -1,4 +1,4 @@
-"""Straight-line transit, grid sampling, and movement execution for SAR."""
+"""Straight-line or obstacle-aware transit and movement execution for SAR."""
 
 from dataclasses import dataclass
 from math import hypot, isfinite, isclose
@@ -68,16 +68,39 @@ def path_to_entry(start: Cell, destination: Cell,
     ]
 
 
+class TransitRouteError(RuntimeError):
+    """A blocked or disconnected transit destination has no legal route."""
+
+
+def has_obstacles(state: SimulationState) -> bool:
+    """Check the effective UAV mask, not belief or target validity."""
+    return not bool(np.all(state.uav_traversable_mask))
+
+
 def require_obstacle_free(state: SimulationState) -> None:
-    """Check once per mission/route until obstacle-aware routing is implemented."""
-    if state.config.invalid_cells_as_obstacles or not np.all(state.uav_traversable_mask):
-        raise NotImplementedError('Obstacle-aware movement will be implemented in pathfinding.py.')
+    """Reject actual blocked cells for callers requiring an open grid."""
+    if has_obstacles(state):
+        raise NotImplementedError('This caller does not yet support obstacle-aware routing.')
 
 
 def iter_transit_steps(state: SimulationState, destination: Cell) -> Iterator[MovementStep]:
-    """Plan transit steps from the current UAV position without moving it."""
-    require_obstacle_free(state)
+    """Plan transit without modifying state; raise TransitRouteError on no route.
+
+    Use grid routing when any UAV cell is blocked; otherwise preserve
+    continuous straight-line transit, even when obstacle configuration is on.
+    """
     start = state.position
+    if has_obstacles(state):
+        # Local import: pathfinding itself imports MovementStep and segment_length.
+        from .pathfinding import astar_path
+
+        route = astar_path(start, destination, state.uav_traversable_mask)
+        if route is None:
+            raise TransitRouteError(f'No transit route from {start} to {destination}.')
+        yield from route
+        return
+
+    # Preserve the original continuous-line sampling and distance exactly.
     cells = path_to_entry(start, destination, state.initial_belief.shape)
     if not cells:
         return
@@ -104,10 +127,8 @@ def execute_step(state: SimulationState, step: MovementStep, phase: Phase) -> bo
     if state.detected or state.remaining_budget == 0:
         return False
 
-    # The caller checks the whole traversability mask once before planning.
-    # Still reject unsupported obstacle mode and blocked local segments here.
-    if state.config.invalid_cells_as_obstacles:
-        raise NotImplementedError('Obstacle-aware movement is not implemented yet.')
+    # Validate local collision constraints for either planner. Do not infer
+    # movement legality or cost from belief, target validity or config alone.
     rows, cols = state.initial_belief.shape
     r, c = step.end
     if not (0 <= r < rows and 0 <= c < cols):
@@ -146,3 +167,17 @@ if __name__ == '__main__':
         # The future simulator will attempt detection and update belief here.
     print('Trajectory:', state.trajectory)
     print(f'Remaining budget: {state.remaining_budget:.4f}')
+
+    # Same executor, now with a blocked wall and a shortest grid detour.
+    mask = np.ones((6, 6), dtype=bool)
+    mask[:5, 2] = False
+    state = SimulationState(SimulationConfig(regions_per_axis=2, start_position=(1, 1),
+                                             search_budget=20),
+                            np.full((6, 6), 1 / 36), (0, 0),
+                            uav_traversable_mask=mask)
+    print('Obstacle-aware transit:')
+    for step in iter_transit_steps(state, (1, 3)):
+        if not execute_step(state, step, 'transit'):
+            break
+    print('Trajectory:', state.trajectory)
+    print(f'Distance traveled: {state.distance_traveled:.4f}')

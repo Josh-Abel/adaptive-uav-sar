@@ -5,11 +5,11 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from adaptive_uav_sar.simulation.config import SimulationConfig
-from adaptive_uav_sar.simulation.detection_model import DetectionModel
-from adaptive_uav_sar.simulation.movement import MovementStep, execute_step
-from adaptive_uav_sar.simulation.observation import observe
-from adaptive_uav_sar.simulation.state import SimulationState
+from my_experiments.simulation.config import SimulationConfig
+from my_experiments.simulation.detection_model import DetectionModel
+from my_experiments.simulation.movement import MovementStep, execute_step
+from my_experiments.simulation.observation import observe
+from my_experiments.simulation.state import SimulationState
 
 
 class TestObservation(unittest.TestCase):
