@@ -1,7 +1,7 @@
 # SAR closed-loop simulator: implementation checkpoint
 
-**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 (Parts 1-4 completed; Part 5 through Step 14.4 completed)
-**Checkpoint:** 2026-12-08. Next task: Step 14.5, obstacle-aware simulator/results integration and integration tests. This is the continuation of Phase 4 Part 5, not a return to the earlier Part 4 runner work.
+**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 (Parts 1-5 and Steps 15-17 implemented; full local regression pending)
+**Checkpoint:** 2026-12-09. Step 16 complete: all 365 tests passed in the actual local repository (3.787s, zero failures/errors). Step 17 implementation and available validation complete; 29 runner tests passed in 7.140s in reconstructed package. Full local regression (expected 381 tests) pending. No production changes in Step 17.6.
 
 This is a handoff for a fresh chat. The actual Python files are authoritative for implemented interfaces; this document supersedes older proposals in `closed_loop_simulator.md` when they conflict. Proposed decisions are distinguished from implemented behavior. Do not assume the local repository is identical to the attached files.
 
@@ -17,7 +17,7 @@ Investigate whether sequential Bayesian search can recover from a misspecified i
 - One sensor observation at each visited sweep cell; transit sensing enabled by default. Transit negative updates configurable, currently default True. Fixed-prior strategies never update their operational belief. Do not double-observe shared entry: classify the entry observation as sweep. Returning later is a new visit. Initial occupancy is sensed after the first region selection, as transit unless already at the selected entry (then sweep); transit sensing settings apply.
 - Sequential Bayesian negative updates only; no batch updates. Given pose/action a and target cell x, P_D(x|a) is sensor likelihood. Sample hit with P_D(x_true|a). On miss, unnormalized weight w'(x)=w(x)(1-P_D(x|a)); normalized belief b'(x)=w'(x)/sum(w'). Unaffected cells have P_D=0. Repeated observations assumed conditionally independent given target and pose. Hit terminates search. Explicitly handle zero normalizer using existing implementation contract; do not silently invent a fallback.
 - Probability floor epsilon is total mass assigned to initially unsupported valid cells, not mass per cell; default 0 (off). Applied once inside state initialization through the existing probability support code. The runner supplies a normalized, masked prior and must not independently reapply the configured floor. Do not infer invalidity from zero prior; distinguish target validity and UAV traversability.
-- Obstacles configurable; A*, reachability, obstacle-aware lawnmower, accessible-region strategies and movement execution are implemented. Closed-loop integration remains pending. Unreachable target mass must not be erased.
+- Obstacles configurable; A*, reachability, obstacle-aware lawnmower, accessible-region strategies and movement execution are implemented. Closed-loop integration is implemented in Step 14.5. Unreachable target mass must not be erased.
 - Search strategies: fixed ranked coverage (initial regional masses, cycle after full list) and adaptive greedy (current regional masses, choose again after each sweep, revisits allowed). Tie-break: nearest top-left entry then larger surrounding regional mass, then deterministic fallback (implemented convention: eight neighbors, exact equality, smallest ID fallback; provisional research choices). Keep hidden target and true-target detection probability away from ALL policies, including non-RL. User prefers deferring a separate AgentState until useful; implemented a restricted immutable StrategyView, with no reference to privileged state.
 
 ## 2. Files and implementation order
@@ -37,16 +37,16 @@ Root: `SAREnv/my_experiments/`. Use Python >=3.10, NumPy, standard-library unitt
 | 9 | search_strategies/adaptive_greedy.py | Implemented; milestone 3 |
 | 10 | simulation/results.py | Implemented |
 | 11 | simulation/simulator.py | Implemented |
-| 12 | run_simulation.py | Implemented for obstacle-free experiments |
+| 12 | run_simulation.py | Implemented for obstacle-free and obstacle-aware experiments; optional visualization exports |
 | 13 | simulation/pathfinding.py | Implemented and tested |
 | 14.1 | simulation/pathfinding.py reachability | Implemented and tested |
 | 14.2 | simulation/region_sweep.py obstacle extension | Implemented and tested |
 | 14.3 | search_strategies/base_strategy.py, fixed_rank.py, adaptive_greedy.py | Implemented and tested |
 | 14.4 | simulation/movement.py integration | Implemented and tested |
-| 14.5 | simulation/simulator.py, results.py and integration tests | NEXT |
-| 15 | plots/plot_simulation.py | Pending |
-| 16 | unittests/test_simulator.py | Implemented for obstacle-free baseline; extend for obstacles |
-| 17 | initial sanity-check experiment | Single matched demo executed; systematic experiments pending |
+| 14.5 | simulation/simulator.py, results.py, movement.py and integration tests | Implemented; 117 available tests passed |
+| 15 | plots/plot_simulation.py; unittests/test_plot_simulation.py | Implemented (15.1-15.5); 46 visualization tests passed |
+| 16 | unittests/test_simulator.py; unittests/test_plot_simulation.py | Complete (16.1-16.6); 50 simulator and 47 visualization tests; 365 full local tests passed |
+| 17 | initial sanity-check experiment | 17.1-17.5 complete; 17.6 available validation complete, full local regression pending |
 
 Phase 3 existing files: `simulation/detection_model.py`, `simulation/probability_support.py`, sequential Bayesian updating and lazy normalization code, their tests and `benchmarks/` benchmark. The detection and probability support APIs were inspected and reused in Part 2; see section 4. Reuse existing functionality, not duplicate it. Heatmap corruption code lives in `heatmap_corruption/`.
 
@@ -102,7 +102,7 @@ Lazy normalization is connected. Materialize normalized map only for snapshots o
 
 - `segment_length(start, end) -> float`: Euclidean distance via hypot.
 - `path_to_entry(start, destination, map_shape) -> list[Cell]`: excludes start, includes destination; identical endpoints return empty list. Let n=max(abs(dr),abs(dc)); sample continuous segment at i/n for i=1..n. Snap each coordinate upward using exact integer ceiling; fallback lower if out of bounds. Example (0,0) -> (2,4): [(1,1),(1,2),(2,3),(2,4)].
-- `has_obstacles(state) -> bool`: checks effective UAV mask via not np.all(mask), not configuration flag or belief. `require_obstacle_free(state)` remains a legacy guard, rejecting either enabled invalid_cells_as_obstacles or actual blocked cells; still used by simulator and legacy sweep planner. Important: an all-True mask with flag enabled must be supported in Step 14.5; adjust legacy guard or choose a compatible sweep branch explicitly.
+- `has_obstacles(state) -> bool`: checks effective UAV mask via not np.all(mask), not configuration flag or belief. `require_obstacle_free(state)` now rejects only actual blocked cells. Used by the legacy sweep planner, not the simulator. All-True effective masks are accepted regardless of the configuration flag.
 - `iter_transit_steps(state, destination) -> Iterator[MovementStep]`: if has_obstacles(state), locally imports astar_path (avoids circular import), yields its grid steps, raises TransitRouteError(RuntimeError) on None. Otherwise calls path_to_entry, then lazily yields movement objects. For unobstructed maps, cost for each sample interval is difference of cumulative continuous distances, total hypot(dr,dc), NOT staircase length. Example above: four steps of sqrt(20)/4. Does not modify state. Generator begins execution on first iteration.
 - `execute_step(state, step, phase) -> bool`: executes ONE step, validates phase, expected start, budget, bounds and local traversability; returns False on detected/insufficient budget (no partial movement), raises for invalid inputs; allows 1e-9 tolerance on budget equality, delegates recording to state. No sensing here. Step 14.4 removed the obstacle-config rejection; existing local collision checks validate start, end and both side cells for diagonals. The executor trusts planner-supplied positive distance because continuous transit costs differ from grid edge lengths.
 
@@ -122,7 +122,7 @@ Obstacle-aware additions (Step 14.2):
 - `iter_reachable_sweep_cells(region, reachable_mask) -> Iterator[Cell]`: filters original lawnmower order using episode-wide BFS reachability, validates Boolean nonempty 2D mask and region bounds.
 - `reachable_region_entry(region, reachable_mask) -> Cell | None`: first reachable lawnmower cell, None if no reachable cells.
 - `iter_obstacle_sweep_steps(start, region, uav_traversable_mask, reachable_mask) -> Iterator[MovementStep]`: requires start at reachable entry, excludes entry, validates masks/shape and regional consistency. Local planned coverage set starts with entry. For each not-yet-covered reachable destination, call astar_path on full traversability grid (adjacent fast path included). Yield each movement, then mark in-region endpoints covered when generator resumes. Detour visits to future destinations avoid redundant scheduled trips; real revisits still yielded. Only one detour is materialized at a time. Caller MUST execute and sense entry and each yielded step before resuming; stop on detection, unaffordable movement or error. Planned coverage is not actual observation history. `SweepRouteError(RuntimeError)` on unexpected None route; invalid arguments raise ValueError.
-- Original obstacle-free functions unchanged; legacy iter_sweep_steps still calls require_obstacle_free. See Step 14.5 for actual coverage accounting.
+- Original obstacle-free functions unchanged; legacy iter_sweep_steps still calls require_obstacle_free. Step 14.5 implements actual coverage accounting in the simulator.
 
 Python for/else in demos: else runs if loop exhausts normally without break, including empty loop. `complete_region()` must only follow actual full coverage including entry sensing. A successful detection on the final sweep cell counts as completed in the current simulator. Demo currently geometry-only, not an actual search.
 
@@ -172,7 +172,7 @@ Python for/else in demos: else runs if loop exhausts normally without break, inc
 
 ### simulation/results.py
 
-- `TerminationReason(str, Enum)`: DETECTED, BUDGET_EXHAUSTED, IMPOSSIBLE_OBSERVATION, NO_PROGRESS (lowercase string values). No unreachable-route reason yet.
+- `TerminationReason(str, Enum)`: DETECTED, BUDGET_EXHAUSTED, IMPOSSIBLE_OBSERVATION, NO_PROGRESS, ROUTE_FAILURE (lowercase string values). ROUTE_FAILURE = 'route_failure'.
 - Frozen `SimulationResult.from_state(state, termination_reason, *, strategy_name, sensor)` validates consistency with detection flag and requires final snapshot when logging enabled. Does not mutate state or normalize a full map. Copies history containers into tuples, shares existing frozen events and read-only arrays; no mutable state reference.
 - Stores strategy_name, config, sensor, termination_reason, target_position, final_position, distance_traveled, interrupted_region, bayesian_update_count, final_target_probability, initial_belief, target_valid_mask, uav_traversable_mask, movements, observations, regions_started, regions_completed, belief_history.
 - Derived properties: success, distance_to_detection (None on failure), remaining_budget, transit_distance, sweep_distance, observation_count, trajectory, completed_sweeps, region_revisits, immediate_revisits, unique_regions_completed, unique_valid_cells_observed, coverage_fraction, initial_target_probability, initial_zero_support_count, target_probability_history, final_belief. Coverage is unique observed target-valid cells divided by all target-valid cells, not traversed cells. Revisit metrics count region selections, not necessarily completed sweeps. Target probability history uses existing snapshots (observation count, distance, probability). Final belief is None when logging disabled; final target probability still available through O(1) BeliefMap.probability. Zero support is measured after flooring.
@@ -180,21 +180,20 @@ Python for/else in demos: else runs if loop exhausts normally without break, inc
 
 ### simulation/simulator.py
 
-- Frozen `Simulator(config, sensor, strategy, strategy_name=None)`; `run(initial_belief, target_position, *, target_valid_mask=None, uav_traversable_mask=None) -> SimulationResult` creates fresh state and sensor RNG using config.random_seed, checks require_obstacle_free, constructs canonical regions, builds initial StrategyView, resets policy once, then selects regions only at decision boundaries. Validates selected ID as Python int in range; invalid selection raises ValueError. Strategy name defaults to class name.
-- `_search_region(state, region, rng) -> TerminationReason | None`: None means completed sweep with no hit. Initial occupancy sensed once after first selection, as transit unless already at entry. Transit steps exclude start; shared entry observed once as sweep, even if transit sensing disabled. Execute each step via execute_step; unaffordable move ends run without partial movement. Sense at last affordable cell even with zero budget. Sweep entry sensed even for single-cell region. On hit at final sweep cell, complete region before terminating; other hits preserve interrupted region. Current final-cell detection uses step index == region.cell_count - 1, which will need revisiting for detours/obstacle coverage.
-- `_sense(state, rng, phase) -> bool` delegates to observe_and_update with strategy.updates_belief. ImpossibleObservationError caught in run; preserves logged miss and last consistent posterior, returns IMPOSSIBLE_OBSERVATION, leaves region incomplete even if error occurred on final cell. No fallback belief.
-- Zero-distance guard runs BEFORE start_region: if selected region has one cell, UAV already at its entry, and last observation was at same pose and cumulative distance, terminate NO_PROGRESS. First zero-distance sweep is permitted. No forced alternative selection or repeat cap for moving revisits. Reassess guard for obstacle-aware effective coverage and continuous occupancy.
-- After complete sweep, stop on zero remaining budget or rebuild restricted view from cached masses. Record final belief then construct SimulationResult. Detection takes precedence over exhaustion. No full-map materialization during search with snapshot logging disabled.
-- Simulator still explicitly rejects obstacles at run start. Legacy sweep planner still guarded; transit and execute_step now support obstacles independently. Integrate deliberately in Step 14.5; do not just remove all guards.
+- Frozen `Simulator(config, sensor, strategy, strategy_name=None)`; public `run(initial_belief, target_position, *, target_valid_mask=None, uav_traversable_mask=None) -> SimulationResult` unchanged. Creates fresh state and seeded RNG. Computes BFS once only for genuinely blocked maps; `reachable=None` on open maps. Precomputes dictionaries `entries` and `counts` for accessible regions and `accessible=frozenset(entries)`. Passes accessible IDs to initial and subsequent restricted views. Validates Python integer ID, range and accessibility; invalid custom selection raises ValueError.
+- `_search_region(state, region, rng, entry, required_count, reachable) -> TerminationReason | None`: uses effective entry for transit, checks arrival, senses initial occupancy once and shared entry once as sweep. Chooses legacy `iter_sweep_steps` for open maps and `iter_obstacle_sweep_steps` otherwise. Executes each movement through existing executor. Local `covered` set and nested `sense_sweep()` count only observed reachable cells within selected region, after sensing/updating succeeds. Out-of-region detours still sensed and classified sweep; physical revisits update belief but do not increase unique coverage. Detection on final required cell completes region before returning DETECTED. Normal generator exhaustion with incomplete coverage raises SweepRouteError. No persistent new coverage state.
+- `_sense(state, rng, phase) -> bool` delegates to observe_and_update with strategy.updates_belief. ImpossibleObservationError caught in run; logged miss and last consistent posterior retained, region incomplete even on final cell. TransitRouteError and SweepRouteError caught as ROUTE_FAILURE, preserving partial history and final snapshot. Other errors propagate.
+- Zero-distance guard before start_region uses effective reachable cell count and entry; same last observed position and cumulative distance triggers NO_PROGRESS for one-cell sweep. No forced alternative selection.
+- After complete sweep, stop on zero remaining budget or rebuild restricted view from cached masses. Final snapshot before result. Detection takes precedence over exhaustion. No full-map materialization during search with snapshots disabled. No public result metric definitions changed.
 
 ### my_experiments/run_simulation.py
 
 - Frozen `TrialResult(ground_truth, corrupted_prior, metadata, results)` holds shared read-only maps and tuple of SimulationResult objects; metadata dict is not deeply immutable.
-- `run_trial(ground_truth, config, sensor, *, strategies=('S1','S2','S3'), corruption='spatial_displacement', alpha=.5, mode=None, target_seed=42, corruption_seed=43, weighting_m=4, weighting_k=2, floor_epsilon=.01, confidence_include_zero_cells=False) -> TrialResult` supports S1/S2/S3/S4/S5/S7, rejects duplicate/unknown strategies and nonzero base config floor. Normalizes truth, samples one flattened categorical index from truth and converts to row/col, corrupts once, normalizes corrupted map. S1 gets truth, S4 uniform, others shared corrupted map; S2/S7 fixed, others adaptive; only S5/S7 use replace(config, probability_floor=floor_epsilon). State applies floor once. Each policy gets same target, sensor seed, budget, geometry and other config. Sensor draws only at true target visits, so equal seed pairs draws by target-visit order, not arbitrary path steps.
-- Reuses all three heatmap corruption APIs: spatial_displacement(truth, alpha, mode or 'wrap', corruption_seed, renormalize=True); incorrect_confidence(truth, alpha, valid_mask=all-True if confidence_include_zero_cells else None); incorrect_relative_weighting(truth, alpha, m=weighting_m, k=weighting_k, mode=mode or 'max_tv', seed=corruption_seed). Confidence has no mode. Metadata retains corruption_info, seeds, target, map shape, config, sensor, floor epsilon, pre-floor zero count and target probability, whole-map TV = .5*sum(abs(truth-corrupted)). Alpha not comparable across families. Relative weighting uses floor-spaced grid edges, different from simulator partition for uneven dimensions; treat as distinct partitions.
+- `run_trial(ground_truth, config, sensor, *, strategies=('S1','S2','S3'), corruption='spatial_displacement', alpha=.5, mode=None, target_seed=42, corruption_seed=43, weighting_m=4, weighting_k=2, floor_epsilon=.01, confidence_include_zero_cells=False, target_valid_mask=None, uav_traversable_mask=None) -> TrialResult` supports S1/S2/S3/S4/S5/S7, rejects duplicate/unknown strategies and nonzero base config floor. Masks and normalizes truth using target validity only, samples one flattened categorical index from truth and converts to row/col, corrupts once, normalizes corrupted map. S1 gets truth, S4 uniform over target-valid cells, others shared masked corrupted map; S2/S7 fixed, others adaptive; only S5/S7 use replace(config, probability_floor=floor_epsilon). State applies floor once. Each policy gets same target, sensor seed, budget, geometry and other config. Sensor draws only at true target visits, so equal seed pairs draws by target-visit order, not arbitrary path steps.
+- Reuses all three heatmap corruption APIs: spatial_displacement(truth, alpha, mode or 'wrap', corruption_seed, renormalize=True); incorrect_confidence(truth, alpha, valid_mask=target-validity mask if confidence_include_zero_cells else None); incorrect_relative_weighting(truth, alpha, m=weighting_m, k=weighting_k, mode=mode or 'max_tv', seed=corruption_seed). Confidence has no mode. Metadata retains corruption_info, seeds, target, map shape, config, sensor, floor epsilon, pre-floor zero count and target probability, whole-map TV = .5*sum(abs(truth-corrupted)). Alpha not comparable across families. Relative weighting uses floor-spaced grid edges, different from simulator partition for uneven dimensions; treat as distinct partitions.
 - `summary_rows(trial) -> list[dict]` combines result summaries with scenario identifiers and pre-floor support metrics, marks uses_corrupted_prior. Scenario TV describes shared corrupted map even for S1/S4; not their own operational prior TV.
-- `save_trial(trial, output_dir)` requires a new directory, writes summary.csv, metadata.json (nonfinite diagnostics represented as strings), scenario_maps.npz (truth and corrupted prior). Full histories and snapshots remain in memory; no disk export of those yet.
-- CLI `python -m my_experiments.run_simulation`: defaults 100x100, 5 regions per axis, budget 20,000, P_D=.8, S1/S2/S3, spatial displacement wrap alpha=.5, target/corruption/sensor seeds 42/43/44. Uses existing two truncated Gaussian hotspots, not the proposed configurable three-component mixture. `--truth-npy` or Python API supplies custom truth. Other flags: --strategies, --corruption, --alpha, --mode, --weighting-m, --weighting-k, --confidence-include-zero-cells, --size, --regions, --budget, --pd, --target-seed, --corruption-seed, --sensor-seed, --floor-epsilon, --no-transit-sensing, --no-transit-updates, --no-sweep-snapshots, --snapshot-interval, --output-dir. Runner currently fully valid obstacle-free only; no mask arguments. Batch experiments, plotting and SAREnv integration deferred.
+- `save_trial(trial, output_dir)` requires a new directory, writes summary.csv, metadata.json (nonfinite diagnostics represented as strings), scenario_maps.npz (truth, corrupted prior, target_valid_mask, effective uav_traversable_mask). Full histories and snapshots remain in memory; no disk export of those yet.
+- CLI `python -m my_experiments.run_simulation`: defaults 100x100, 5 regions per axis, budget 20,000, P_D=.8, S1/S2/S3, spatial displacement wrap alpha=.5, target/corruption/sensor seeds 42/43/44. Uses existing two truncated Gaussian hotspots, not the proposed configurable three-component mixture. `--truth-npy` or Python API supplies custom truth. Other flags: --strategies, --corruption, --alpha, --mode, --weighting-m, --weighting-k, --confidence-include-zero-cells, --size, --regions, --budget, --pd, --target-seed, --corruption-seed, --sensor-seed, --floor-epsilon, --no-transit-sensing, --no-transit-updates, --no-sweep-snapshots, --snapshot-interval, --output-dir. Additional CLI flags: --target-valid-mask-npy, --uav-traversable-mask-npy, --invalid-cells-as-obstacles, --plots, --animation-frames, --animation-fps, --animation-format. Runner supports independent masks and optional visualization exports. Batch experiments and SAREnv dataset integration remain deferred.
 
 ## 7. Part 5 obstacle handling: implemented components and next task
 
@@ -204,29 +203,24 @@ Python for/else in demos: else runs if loop exhausts normally without break, inc
 - `astar_path(start, destination, uav_traversable_mask) -> list[MovementStep] | None`: [] for valid identical endpoints, None for blocked or disconnected destination, ValueError for malformed mask, invalid coordinates or blocked start. Deterministic heap priority (f, h, cell, g), stale entries skipped, parent reconstruction. Legal adjacent moves returned without heap search. No state, sensing, budget or probability access.
 - `_validate_start` reuses state._check_cell; `_iter_neighbors` shared by BFS and A*, permits diagonal only when both orthogonal side cells are traversable, matching executor. No map copy for planning.
 - `reachable_cells(start, uav_traversable_mask) -> np.ndarray`: BFS with deque, marks at enqueue, read-only Boolean mask of start component, O(HW) worst case. Static undirected motion means component is invariant throughout episode. Compute once per obstacle-aware episode, not per region or route. No hidden information.
-- Steps 14.2-14.4 implemented interfaces are documented in sections 3 and 5 above. No changes to config, state, ranking helper, sensor, belief integration or results/simulator yet.
+- Steps 14.2-14.4 implemented interfaces are documented in sections 3 and 5 above. Step 14.5 subsequently changed simulator, results and movement guard; config, state, ranking helper, sensor and belief integration remain unchanged.
 
 ### Agreed obstacle rules and current design conventions
 
 - Skip fully unreachable regions. Fixed rank cycles through the original ordering restricted to accessible IDs; adaptive selects highest full regional mass among accessible IDs. Preserve the full partition, all masses and original tie-breaking. Never erase or renormalize away inaccessible target probability. Accessible regions may contain inaccessible target mass. Zero probability does not imply an obstacle.
 - Alternative entry: first globally reachable cell in original lawnmower order. Blocked initial UAV start still rejected by state; no automatic relocation.
-- Sweep all reachable traversable cells within selected region, including target-invalid but traversable cells (physical observation, no Bayesian update on invalid cell). Use A* for next appropriate destination, with direct legal adjacent fast path. Allow detours across whole map; no separate disconnected-region algorithm. Skip later scheduled destinations already observed within current sweep. Reset coverage each sweep. Legitimate physical revisits after leaving a cell remain observations. Classify committed sweep detours, including outside region, as sweep (proposed convention from previous discussion, used for planner contract; confirm if changing). Out-of-region observations update belief normally but do not count toward selected region coverage. Transit observations before entry do not substitute for sweep coverage.
+- Sweep all reachable traversable cells within selected region, including target-invalid but traversable cells (physical observation, no Bayesian update on invalid cell). Use A* for next appropriate destination, with direct legal adjacent fast path. Allow detours across whole map; no separate disconnected-region algorithm. Skip later scheduled destinations already observed within current sweep. Reset coverage each sweep. Legitimate physical revisits after leaving a cell remain observations. Classify committed sweep detours, including outside region, as sweep (implemented convention). Out-of-region observations update belief normally but do not count toward selected region coverage. Transit observations before entry do not substitute for sweep coverage.
 - Completion means every reachable cell in selected region actually observed during sweep, not every geometric cell or number of steps. Detection at final required cell counts as completed; impossible-observation exception retains incomplete status as before.
 - Immediate revisits with movement remain unrestricted. User wants stationary resampling to be possible eventually (especially RL); current distance-only budget permits infinite free observations, so keep existing NO_PROGRESS guard for now, generalize to effective single-cell coverage at current pose with same last observation distance. Future time/sensing cost or observation budget requires explicit research decision, not introduced here.
 - Actual blocked mask triggers A* transit for entire map, even if a route does not encounter obstacles. All-True effective mask retains original continuous transit even with config flag enabled. Preserve obstacle-free paths/costs/observations; grid vs continuous transit is a documented modeling difference across obstacle conditions.
 
-### Step 14.5: simulator.py, results.py, integration tests (NEXT)
+### Step 14.5: closed-loop integration (implemented)
 
-1. Inspect latest attached source, especially movement.py, region_sweep.py, pathfinding.py and base_strategy.py. Create state normally; derive actual obstacle presence from effective UAV mask. For blocked maps compute reachable mask once; for all-True maps avoid unnecessary BFS. Precompute accessible IDs and reachable entries/counts once (region slices or existing helpers); avoid duplicate persistent state. Pass accessible IDs to build_strategy_view on reset and subsequent decisions. Keep complete canonical partition. Validate custom strategy returned ID is a Python int, in range AND accessible; do not silently override invalid policy output.
-2. Remove/adjust simulator's legacy guard and resolve remaining legacy sweep guard for all-True mask with config enabled. Choose original sweep for obstacle-free case, new generator for actual blocked map. Route transit to effective entry using iter_transit_steps, not geometric entry if blocked. Ensure initial occupancy and shared entry are sensed once with correct phase, including disabled transit sensing. Preserve continuous costs when mask is all True.
-3. Track actual regional sweep coverage using successful observations (including hit). Do not count planned-but-unexecuted steps, transit observations, out-of-region detours or duplicate coverage. Use a local set/count or other minimal bookkeeping; no duplicated global history. On detection complete region only if last required cell has been observed; stop immediately. On miss, apply eligible sequential Bayes before next movement; preserve ImpossibleObservationError semantics. Do not advance generator after termination merely to infer completion. Ensure normal exhaustion really means full coverage; partial sweeps stay incomplete. Handle effective one-cell no-progress guard before start_region. Reuse existing executor and observe_and_update, no new sensing implementation.
-4. Add explicit route-failure termination to results.TerminationReason (suggest ROUTE_FAILURE = 'route_failure'); catch TransitRouteError and SweepRouteError, retain interrupted region and final snapshot, distinguish from budget exhaustion. Unreachable regions normally excluded before selection, so failure is unexpected. Do not swallow malformed-input errors as route failures. Preserve existing result metrics (coverage denominator all target-valid cells, not reachable subset); discuss any new metrics separately.
-5. Extend test_simulator.py, add targeted result tests if needed, and update obsolete obstacle-rejection assertions only where behavior changed. Keep all other regression expectations. Test fixed/adaptive skipping, alternative entry, fully/partially unreachable mass preserved, full-map detours and phase, unique coverage and physical revisits, final required-cell hit, budget interruption in transit/detour, initial/shared entry deduplication, transit options, effective single-cell guard, invalid custom selection, route-failure exception paths and final snapshots, all-True flag enabled equivalence, hidden target independence and no materialized posterior with logging disabled. Test matched obstacle-free trajectories/costs/events against old behavior. Existing test_region_sweep and test_movement may still assert legacy guard behavior; update intentionally if guard contract changes. Runner mask support is deferred, as are plotting, systematic experiments and SAREnv terrain integration.
-6. Preserve the restricted StrategyView, lazy normalization/cached regional masses, detection precedence, budget tolerance and positive residual on unaffordable step. No batch updating, no forced alternate region when no-progress guard triggers, no new research assumptions without explicit discussion.
+Updated six files: simulation/simulator.py, results.py, movement.py; unittests/test_simulator.py, test_movement.py, test_region_sweep.py. Public simulator/result interfaces and metrics preserved except new ROUTE_FAILURE enum member. See section 6 for implementation details. Tests cover BFS once, accessible views, custom selection rejection, alternative entry, detour sensing/revisits, final required-cell detection, partial sweeps/transit, route failures, impossible observations, lazy normalization, unreachable mass retention, and open-grid equivalence. Restored an accidentally merged impossible-observation test as its own method without changing assertions. No runner or plotting changes.
 
 ## 8. Validation checkpoint
 
-Part 2 regression: 126 tests across seven suites passed against the generated/attached source in a temporary SAREnv-like package layout on 2026-12-07, not the user's actual repository. The user reported only the original test_state failed locally before the revised tests were provided. Local rerun after replacement is not yet confirmed.
+Part 2 regression: 126 tests across seven suites passed against the generated/attached source in a temporary SAREnv-like package layout on 2026-12-07, not the user's actual repository. The user reported only the original test_state failed locally before the revised tests were provided. That historical uncertainty is superseded by the successful Step 16 full local regressions.
 
 | Suite | Tests |
 |---|---:|
@@ -269,7 +263,7 @@ Part 4 historical execution logs (verified against saved log files; not rerun fo
 
 Latest log: run_simulation_test_log.txt (0.081 s). Tests used temporary SAREnv package layout, not user's local repository. Other suites not available in this historical run. Obstacle tests were added subsequently.
 
-Default matched demo (run_simulation_demo.txt): target (55,67), 100x100, 25 regions, wrap alpha=.5, TV=.7194, budget 20,000. S1 detected at 2481.32 (5 sweeps, 23.68% coverage), S2 at 7946.93 (17 sweeps, 71.93%), S3 budget exhausted at 19999.99 (44 sweeps, 66.90%). Single trial only; no research conclusion or established cause of S3 failure. Inspect target support and revisit patterns in future analysis.
+Default matched demo (run_simulation_demo.txt): target (55,67), 100x100, 25 regions, wrap alpha=.5, TV=.7194, budget 20,000. S1 detected at 2481.32 (5 sweeps, 23.68% coverage), S2 at 7946.93 (17 sweeps, 71.93%), S3 budget exhausted at 19999.99 (44 sweeps, 66.90%). Single trial only. Step 15.3 subsequently diagnosed the S3 failure in this specific scenario (see section 9); no general research conclusion.
 
 Run from SAREnv:
 ```bash
@@ -291,33 +285,215 @@ python -m unittest discover -s my_experiments/unittests -p 'test_*.py' -v
 | Base-strategy assertion correction | 134 | Previous chat execution report |
 | 14.4 movement | 140 | movement_integration_test_log.txt (0.174 s, OK) |
 
-Latest reconstructed-package regression comprises 27 movement, 32 region sweep, 26 pathfinding, 27 simulator, 15 base strategy and 13 accessible strategy tests. Counts overlap; do not sum milestone totals. Latest local log supplied by user showed 288 tests run, 287 passed, one failure in test_base_strategy.test_no_private_fields (old five-field whitelist). Corrected test_base_strategy.py adds accessible_region_ids; no production change. The subsequent local full rerun was not supplied. After six new movement tests, expected local count is 294 if no other changes; not a confirmed pass. All obstacle-aware closed-loop tests are still pending.
+Latest reconstructed-package regression comprises 27 movement, 32 region sweep, 26 pathfinding, 27 simulator, 15 base strategy and 13 accessible strategy tests. Counts overlap; do not sum milestone totals. An earlier local log supplied by user showed 288 tests run, 287 passed, one failure in test_base_strategy.test_no_private_fields (old five-field whitelist). Corrected test_base_strategy.py adds accessible_region_ids; no production change. No immediate rerun was supplied at that historical checkpoint; Step 16 later verified the full local suite. After six new movement tests, expected local count is 294 if no other changes; not a confirmed pass. Step 14.5 tests subsequently passed in the reconstructed package (see below).
 
-## 9. Context handoff and development preferences
+### Step 14.5 validation (saved log inspected for this handoff, not rerun)
 
-Recommended 20 attachments for Step 14.5 (use latest local versions):
+| Suite | Tests passed |
+|---|---:|
+| test_simulator | 44 |
+| test_movement | 27 |
+| test_region_sweep | 33 |
+| test_accessible_strategies | 13 |
+| Total | 117 |
 
-1. implementation_progress.md (this file)
-2. simulation/config.py
-3. simulation/state.py
-4. simulation/movement.py (14.4)
-5. simulation/pathfinding.py (14.1)
-6. simulation/region_sweep.py (14.2)
-7. simulation/detection_model.py
-8. simulation/probability_support.py
-9. simulation/observation.py
-10. simulation/results.py
-11. simulation/simulator.py
-12. belief_map_updating/belief_integration.py
-13. search_strategies/base_strategy.py (14.3)
-14. search_strategies/fixed_rank.py (14.3)
-15. search_strategies/adaptive_greedy.py (14.3)
-16. search_strategies/region_ranking.py
-17. unittests/test_simulator.py (updated six-field assertion)
-18. unittests/test_region_sweep.py (14.2)
-19. unittests/test_movement.py (14.4)
-20. unittests/test_accessible_strategies.py (14.3)
+Saved `step_14_5/test_log.txt`: Ran 117 tests in 0.067s, OK. Previous response also reported simulator demo success. Full local regression was not verified at that milestone (now verified in Step 16). If the previous expected local total of 294 was accurate, the updated simulator suite adds 17 tests (27 to 44) and region sweep adds one (32 to 33), giving an estimated 312 tests; verify locally rather than treating this as a confirmed count. Movement count unchanged. Historical milestone totals overlap.
 
-This prioritizes complete simulator dependencies and integration-sensitive regression tests. search_strategies.md and simulation_assumptions.md are omitted because their relevant decisions are captured here; earlier documents remain research references, not authoritative over newer code/decisions. test_pathfinding.py, test_base_strategy.py, test_results.py and other suites can be supplied separately if needed; keep them and run entire local suite. No runner/corruption files needed for core integration. Do not overwrite unavailable test suites; add separate tests if necessary.
+## 9. Part 6: validation and visualization (Steps 15-17 implemented; full local regression pending)
 
-Use readable comments especially math, minimal redundancy, brief explanations, type hints, standard-library unittest with a brief comment in each test explaining what it tests, downloadable Python files and commands runnable from SAREnv. Inspect actual files before implementation. Reuse working functionality and preserve architecture. Discuss unresolved research decisions before silently choosing defaults. Report actual execution and limitations, proposed decisions and qualitative context health; exact live context utilization is unavailable. Update checkpoint after Step 14.5.
+### Step 15: plots/plot_simulation.py (implemented)
+
+Latest complete module and tests: `step_15_5/plot_simulation.py` and `step_15_5/test_plot_simulation.py` from the visualization chat, to be installed at `my_experiments/plots/plot_simulation.py` and `my_experiments/unittests/test_plot_simulation.py`. The following interfaces were checked against the actual latest generated source during this handoff. Earlier versions are superseded. No simulator, state, policy, belief, or experiment-runner production files were changed in Step 15.
+
+All plots consume completed SimulationResult or TrialResult objects. The standalone plotting demo runs an experiment, but the visualization functions themselves never rerun the search, reconstruct Bayesian updates or mutate results. Ground truth and sampled target diagnostics are post-episode only. Preserve lazy normalization, read-only maps, canonical partition geometry and x=column/y=row with upper origin. Do not infer obstacles from zero belief. Target validity, UAV traversability, reachability and probability are independent concepts. Blocked but target-valid probability is retained. Coverage remains unique observed target-valid cells divided by all target-valid cells. Observation counts include repeated attempts and traversable target-invalid cells. Movement costs come from events, not plotted segment lengths. Final operational belief is not collapsed to a point mass after detection.
+
+#### 15.1 Static overview
+
+- `plot_simulation(result, *, ground_truth=None, shared_scale=True, show_target=True, show_regions=True, show_obstacles=True, show_unreachable=False, probability_overlays=False, trajectory_background=False, observation_phase=None, show_trajectory_order=True, save_path=None, show=True) -> Figure`.
+- Six panels: ground truth, initial operational belief, final operational belief, actual trajectory, sensor observation frequency, completed sweep count per region. Missing ground truth/final snapshot gets a placeholder. Shared probability normalization by default; separate count scales. Optional target markers and environment overlays. Summary uses result metrics.
+- User explicitly rejected variable-width trajectories and sampled move numbering. Final accepted design uses constant-width/opacity lines, orange dashed transit and blue solid sweep. One orange direction arrow at the midpoint by recorded distance of each nonempty transit; one blue arrow at the first movement of each nonempty sweep. Chronological sweep starts/ends labelled S1/E1, S2/E2, etc., not region IDs. Repeated endpoint labels grouped, interrupted end labelled En*. No transit arrow for zero-distance transit; single-cell sweep has S/E labels but no sweep arrow; interrupted transit before sweep has no sweep labels. `show_trajectory_order=False` hides arrows and sweep labels. Old `trajectory_order_markers` parameter is obsolete.
+- `_sweep_boundaries(result, regions, reachable=None)` reconstructs boundaries from ordered selected regions and actual sweep observations, counting unique reachable in-region cells; uses recorded completion status (including impossible-observation behavior). Does not simply group consecutive same-phase events. Used by static plot and animation. BFS may be required for obstacle-aware sweep labeling even when unreachable shading is disabled. No persistent region event log added. Exact selection timestamps are not recorded; do not imply they are. Dense revisits still overlap in static view.
+- Common helpers include `_draw_heatmap`, `_setup_map`, `_draw_region_boundaries`, `_draw_environment_masks`, `_draw_position_markers`, `_draw_trajectory`, `_observation_count_map`, `_region_sweep_counts`, `_metric_text`.
+
+#### 15.2 Belief evolution
+
+- `plot_belief_evolution(result, *, max_snapshots=6, snapshot_indices=None, sweep_numbers=None, shared_scale=True, show_target=True, show_regions=True, show_uav=True, show_obstacles=False, show_unreachable=False, save_path=None, show=True) -> Figure`.
+- `_select_snapshots` returns references to saved records. Automatic selection preserves initial/final and chooses up to four intermediate records near evenly spaced distance milestones by default; coincident intermediate interval/sweep snapshots prefer sweep metadata; terminal duplicates omitted from automatic intermediates. Explicit zero-based snapshot indices or completed sweep numbers (0=initial) override automatic selection, mutually exclusive, sorted/deduplicated, no implicit endpoints. Requested sweep snapshots must actually exist. `max_snapshots` integer >=2.
+- Shared color scale across selected maps, optional individual scales; labels include saved distance, observation count, completed sweeps, UAV position and reason. Disabled logging displays initial map with notice. Never interpolate maps or stack entire history. Default sweep-only logging remains recommended; interval 100 for more detailed replay, interval 1 only for small/debug cases.
+
+#### 15.3 Search diagnostics
+
+- `plot_search_diagnostics(result, *, max_regions=5, region_ids=None, show_target=True, show_regions=True, save_path=None, show=True) -> Figure`.
+- Six panels: cumulative valid-cell coverage versus recorded distance (step function); true-target probability at actual snapshots and target observation markers; regional probability traces; region selection sequence with completed/interrupted status; final-minus-initial belief difference with symmetric diverging scale; movement budget/detection diagnostics.
+- `_coverage_history` keeps coverage change points and terminal distance, includes initial observations at zero distance. `_target_diagnostics` derives attempts, misses, first distance and reachability from recorded observations/masks. `_regional_probability_history` reuses region_probability_masses for all canonical regions; retains inaccessible probability. Default up to five relevant regions (including target region when visible, high initial mass and frequently selected regions); explicit IDs override limit. No posterior interpolation. Without history, scalar initial/final target probabilities remain available, regional history only has initial masses, delta unavailable. Region selection order uses selection index, not invented timestamps.
+
+#### 15.4 Matched strategy comparison
+
+- `plot_trial_comparison(trial, *, strategies=None, show_target=True, show_regions=True, save_path=None, metrics_save_path=None, show=True) -> (spatial_figure, metrics_figure)`.
+- Spatial rows per strategy, columns ground truth, operational initial belief, final belief, observation counts. One common probability normalization across selected strategies; separate shared observation-count normalization. Ground truth repeated for clarity. Metrics: coverage versus distance, true-target probability at snapshots, selection order and transit/sweep/remaining budget. Coverage stops at actual termination, not extended to budget. Counts are absolute attempts, not per-distance rates.
+- Validates common shape, sampled target, masks, configuration (except probability floor), sensor; permits intentional operational-prior differences. Supports all implemented strategies, not just S2/S3. This is a matched single-trial comparison, not an aggregate statistical analysis.
+
+#### 15.5 Animation
+
+- `animate_simulation(result, *, fps=20, max_frames=500, trail_length=250, show_target=True, show_regions=True, show_obstacles=True, show_unreachable=False, save_path=None, show=True) -> FuncAnimation`. Retain returned object for interactive display. fps positive integer; max_frames integer >=2; trail_length positive integer or None (all movements highlighted). GIF requires Pillow, MP4 requires FFmpeg; invalid extensions rejected.
+- Two synchronized panels: latest saved belief and actual movement trajectory, current UAV markers and optional true target. Constant-width phase-colored paths; old movements faint, recent movements highlighted. Footer shows distance, remaining budget, observations, completed sweeps and coverage. No static Sn/En labels in replay. Uses `_sweep_boundaries` for completion counts.
+- `_animation_frames(result, max_frames)` returns tuples `(distance, movement_count, observation_count, snapshot_index, terminal)`. Initial pre-sensing and terminal frames distinct even for zero-distance mission. Intermediate frames sampled near uniform cumulative recorded-distance milestones. Same-distance observations grouped; observation count and history order resolve snapshot ties. No future snapshots. Hold latest saved belief until a newer one is available, explicitly label saved distance/count. Missing logging shows initial map with notice. Frame sampling does not omit intervening segments from displayed path. Playback distance is not physical time. Artists reused; phase-index arrays allow prefix slicing; no persistent simulation changes or history-wide map stacking.
+- Preview MP4s produced for S2/S3 with interval 100 and sweep snapshots, 40 frames at 5 fps (8 seconds). Initial 120-frame export exceeded execution time limit; shorter exports succeeded as reported in the visualization chat. Export speed and memory can be significant for longer missions.
+
+#### Step 15 validation and demo findings
+
+The latest saved `step_15_5/test_log.txt` was inspected for this handoff: 46 tests in 7.459s, OK. This was a reconstructed-package regression, not a local full-suite run. Test source contains 46 test methods. Historical visualization counts overlap:
+
+| Milestone | Visualization tests passed |
+|---|---:|
+| 15.1 initial overview | 15 |
+| 15.1 sampled labels/arrows (superseded) | 17 |
+| 15.1 final sweep labels | 20 |
+| 15.2 belief evolution | 27 |
+| 15.3 diagnostics | 34 |
+| 15.4 comparison | 40 |
+| 15.5 animation | 46 |
+
+Latest suite covers coordinates, masks, canonical regions, event trajectories, actual sweep boundaries, zero-distance and interrupted missions, fixed/adaptive beliefs, coincident/missing snapshots, diagnostic coverage/masses/target attempts, shared scales, matched validation, replay frames/artists, route failure, GIF export and input integrity. The historical estimate of 358 was subsequently confirmed by the Step 16 baseline local regression; the final count is now 365. Do not add overlapping historical totals.
+
+Matched demo: synthetic 100x100 two-hotspot truth, 5 regions per axis, budget 20,000, P_D=.8, wrap displacement alpha=.5, target/corruption/sensor seeds 42/43/44. Sampled target (55,67). Earlier S1 reference described in section 8. S2/S3 repeated during visualization development:
+
+| Metric | S2 fixed | S3 adaptive |
+|---|---:|---:|
+| Termination | detected | budget_exhausted |
+| Distance traveled | 7946.93 | 19999.99 |
+| Coverage | 71.93% | 66.90% |
+| Completed sweeps | 17 | 44 |
+| Region revisits | 0 | 29 |
+| Immediate revisits | 0 | 0 |
+| Target reachable | Yes | Yes |
+| Target observations | 1 | 0 |
+| Failed target observations | 0 | 0 |
+| Initial/final target probability | 0 / 0 | 0 / 0 |
+
+These are reported results of the existing matched demo, not a new execution during this handoff. The diagnostics showed zero initial probability in the target region, no target observations by S3, and repeated region visits. Negative Bayesian updates cannot restore zero support. S2 eventually searches zero-probability regions through its fixed schedule. S3's failure in this scenario is consistent with zero support and repeated exploitation, not a stochastic miss at the target or physical unreachability. This motivates S5 probability-flooring checks; do not generalize from one trial or claim flooring guarantees success.
+
+Run from SAREnv:
+```bash
+python -m unittest my_experiments.unittests.test_plot_simulation -v
+python -m my_experiments.plots.plot_simulation --belief-evolution --diagnostics --comparison --output-dir results/visualization_demo --no-show
+python -m my_experiments.plots.plot_simulation --animate --animation-format mp4 --animation-frames 500 --animation-fps 20 --snapshot-interval 100 --output-dir results/visualization_demo --no-show
+```
+The plotting demo CLI currently always generates overview figures for S2/S3, with optional `--belief-evolution`, `--diagnostics`, `--comparison`, `--animate`, `--snapshot-interval`, `--animation-frames`, `--animation-fps`, `--animation-format`, `--output-dir`, `--no-show`. Animation with no-show requires output-dir. It is separate from `run_simulation.py`, whose CLI remains unchanged. Full result histories still not serialized.
+
+### Step 16: integration validation (COMPLETE)
+
+No production modules or public interfaces changed. Seven new test methods were added, preserving all 358 original tests. Latest files are `step16_4/test_simulator.py` (install at `my_experiments/unittests/test_simulator.py`, 50 tests) and `step16_5/test_plot_simulation.py` (install at `my_experiments/unittests/test_plot_simulation.py`, 47 tests). Use latest local copies.
+
+| Substep | Added validation | New tests |
+|---|---|---:|
+| 16.1 | Complete mission invariants and result integrity; movement/observation consistency, budget, region lifecycle, coverage and terminal outcomes | 2 |
+| 16.2 | Full-mission posterior replay using explicit_update; cached regional masses at decision boundaries, floor, masks, transit options and terminal observations | 2 |
+| 16.3 | Exact reproducibility of both policies on obstacle-aware maps, A-B-A reuse versus fresh simulator, including stochastic detection and snapshot arrays | 1 |
+| 16.4 | Identical mission events, public decision views and metrics across disabled, sweep-only, interval-only and combined logging | 1 |
+| 16.5 | Outside-region detour visualization, sweep boundaries, labels/arrows, counts and animation compatibility with and without logging | 1 |
+| 16.6 | Final full local regression | 0 |
+
+Test helpers added in TestSimulator: `assert_mission_consistency`, `assert_bayesian_replay`, `run_with_recorded_decisions`, `assert_reproducible_results`. Reference replay is test-only; do not add full-map normalization or privileged information to live policies. Snapshot independence verifies actual decision views and metrics even without a final saved map. These tests cover representative deterministic scenarios, not a proof over all missions or hardware/library versions.
+
+Verified local logs supplied by user: `regression_step16.txt`: 358 tests in 3.222s, OK; `regression_step16_final.txt`: 365 tests in 3.787s, OK. All seven new methods individually passed. The earlier reconstructed-package combined run reported 91 tests passed (50 simulator + 41 visualization); six comparison tests were excluded because corruption modules were absent. The final local run includes all six. No need to repeat Step 16 unless new changes require regression.
+
+| Final local suite | Tests passed |
+|---|---:|
+| test_accessible_strategies | 13 |
+| test_adaptive_greedy | 14 |
+| test_base_strategy | 15 |
+| test_belief_integration | 17 |
+| test_config | 21 |
+| test_detection_model | 8 |
+| test_fixed_rank | 15 |
+| test_movement | 27 |
+| test_observation | 14 |
+| test_pathfinding | 26 |
+| test_plot_simulation | 47 |
+| test_probability_support | 13 |
+| test_region_sweep | 33 |
+| test_results | 13 |
+| test_run_simulation | 13 |
+| test_simulator | 50 |
+| test_state | 26 |
+| **Total** | **365** |
+
+Known nonblocking warning: Matplotlib `PendingDeprecationWarning` at `plots/plot_simulation.py:54` for `colors.set_bad(...)`. Consider replacing the copy/set_bad pair with `plt.get_cmap(cmap).with_extremes(bad='#d1d5db')` when modifying plotting, after checking supported Matplotlib versions. No warning fix has been implemented.
+
+Final regression command (from SAREnv):
+```bash
+python -m unittest discover -s my_experiments/unittests -p 'test_*.py' -v 2>&1 | tee regression_step16_final.txt
+```
+
+### Step 17: initial sanity-check experiments and runner integration
+
+17.1-17.5 completed. Step 17.6 available validation completed; full local regression pending. Latest runner and tests are the Step 17.5 versions; no Python changes in 17.6.
+
+- 17.1: reproduced historical S2/S3 experiment, target (55,67), target region 13, zero initial target and region probability; S2 detected, S3 exhausted budget without observing target.
+- 17.2: added S1/S5/S7, epsilon=.01, alpha=0 and .1 controls alongside .5. These are controlled single trials, not statistical conclusions. S1/S3 coincide at alpha=0; positive target support at .1; zero target support at .5. Flooring increased S3 coverage from 66.90% to 85.42% at .5 but neither detected.
+- 17.3: optional `save_trial_plots(trial, output_dir, *, plots, animation_frames=500, animation_fps=20, animation_format='gif')`; choices overview, belief-evolution, diagnostics, comparison, animation, all. CLI requires output directory for plotting; new plots directory, no overwrites, figures closed including on error; no simulation replay or additional snapshots. Comparison creates two PNGs. Seven runner tests added (20 total). Small GIF export tested; full-size animation and MP4 not validated.
+- 17.4: all eight decisions explicitly approved by user. Keep target validity and UAV traversability independent; optionally intersect via invalid_cells_as_obstacles. Normalize truth over target-valid cells only; sample unreachable targets legitimately. Corrupt masked truth once; mask and normalize the corrupted map; confidence support expansion uses validity mask. Record pre-mask TV, post-mask TV and mass removed; no alpha adjustment/resampling. Reject zero surviving mass. S4 uniform over all target-valid cells. Floor once in state for S5/S7; preserve unreachable probability and existing ranking rules. Share masks and export scenario diagnostics.
+- 17.5: implemented above in runner, nine additional tests (29 total). Metadata includes target_valid_cell_count, target_invalid_cell_count, uav_traversable_cell_count, uav_blocked_cell_count, reachable_cell_count, target_reachable, ground_truth_unreachable_mass, corrupted_prior_unreachable_mass, corruption_masked_mass, pre_mask_tv, whole_map_tv (post-mask, pre-floor). Pre-floor zero count excludes invalid cells. Effective masks exported in NPZ from first result; no extra persistent mask state. Runner BFS for diagnostics is independent of simulator routing BFS.
+
+#### Step 17.6 actual validation (2026-12-09)
+
+Reconstructed package from all 20 production modules (latest runner from 17.5) and latest runner test file. `MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v`: 29 tests, 7.140s, OK. Only runner tests available; not full repository regression. Expected local count 381 = 365 + 7 + 9. User must run and share full local log.
+
+All three obstacle-free CLI runs reproduced Step 17.2 CSVs byte-for-byte. Shared configuration: 100x100 Gaussian mixture, 5x5 regions, budget 20000, P_D=.8, wrap spatial displacement, seeds 42/43/44, epsilon=.01, target (55,67). Distances (D=detected, B=budget exhausted):
+
+| Strategy | alpha=0 | alpha=.1 | alpha=.5 |
+|---|---:|---:|---:|
+| S1 | 2481.32 D | 2481.32 D | 2481.32 D |
+| S2 | 2481.32 D | 3787.52 D | 7946.93 D |
+| S3 | 2481.32 D | 4618.31 D | 19999.99 B |
+| S5 | 2481.32 D | 4618.31 D | 19999.73 B |
+| S7 | 2481.32 D | 3787.52 D | 7946.93 D |
+
+Obstacle scenario rerun with same settings at alpha=.5, all six strategies, target-invalid [:20,:20], blocked [:,70] and [30:45,40], independent masks. Target (55,67) reachable. 9600 valid cells, 6985 reachable cells. Eight PNG exports generated and verified readable. All saved scenario arrays and parsed metadata identical to Step 17.5; CSV fields identical except search_budget textual representation 20000 versus 20000.0 (numerically equal).
+
+| Strategy | Distance | Observations | Sweeps | Coverage | Outcome |
+|---|---:|---:|---:|---:|---|
+| S1 | 2116.51 | 2091 | 5 | 20.78% | D |
+| S2 | 5092.52 | 5026 | 12 | 47.65% | D |
+| S3 | 19999.04 | 19894 | 47 | 33.78% | B |
+| S4 | 5245.36 | 5195 | 12 | 51.44% | D |
+| S5 | 19999.25 | 19888 | 47 | 33.59% | B |
+| S7 | 5092.52 | 5026 | 12 | 47.65% | D |
+
+Additional deliberate unreachable-target API control: 8x8, point-mass truth at (2,6), invalid (0,0), blocked column 4, start (4,2), 2x2 regions, budget 100, P_D=.8, alpha=0, sensor seed 44, default target/corruption seeds 42/43 and epsilon=.01. All six strategies exhausted budget at 100 with 101 observations each. Ground truth and corrupted prior unreachable mass both 1.0. Assertions passed: no detection, all trajectory and observation cells reachable, invalid probabilities zero in initial/final beliefs, budget respected, positive final target probability for all. S1/S3 target probability remained 1; S5 changed .99 to .9948975972. This is an intentional edge-case check, not an estimate of performance.
+
+Total 27 fresh strategy episodes across five scenarios in 17.6, plus test episodes. No new production code or tests modified. Full local validation remains outstanding. Run from SAREnv: `python -m unittest discover -s unittests -p "test_*.py" -v 2>&1 | tee regression_step17_6.txt`.
+
+#### Remaining research questions and limitations
+
+Zero initial support cannot recover through current multiplicative Bayesian updates alone; flooring restores support but does not guarantee detection. Greedy selection can repeatedly search partially reachable regions containing inaccessible probability; causal analysis and alternative policies remain future work. Coverage denominator remains all target-valid cells, not reachable-only. Distinct mask scenarios change both prior and movement, so do not interpret their differences as isolated obstacle effects. Single seed trials cannot establish general superiority. Systematic matched multi-seed evaluation, severity/floor sweeps, uncertainty estimates, SAREnv terrain datasets, full history serialization, reachability-aware policies, RL/HRL and multi-UAV extensions remain future work. Existing Matplotlib set_bad warning nonblocking and unchanged.
+
+## 10. Context handoff and development preferences
+
+Historical attachment list for Step 17 (adapt for next task) (paths relative to my_experiments except checkpoint; latest local versions):
+
+1. implementation_progress.md (this checkpoint)
+2. run_simulation.py
+3. plots/plot_simulation.py
+4. heatmap_corruption/spatial_displacement.py
+5. heatmap_corruption/incorrect_confidence.py
+6. heatmap_corruption/incorrect_relative_weighting.py
+7. simulation/config.py
+8. simulation/state.py
+9. simulation/movement.py
+10. simulation/pathfinding.py
+11. simulation/region_sweep.py
+12. simulation/detection_model.py
+13. simulation/probability_support.py
+14. simulation/observation.py
+15. simulation/results.py
+16. simulation/simulator.py
+17. belief_map_updating/belief_integration.py
+18. search_strategies/base_strategy.py
+19. search_strategies/fixed_rank.py
+20. search_strategies/adaptive_greedy.py
+
+The cap prevents including every production dependency plus the checkpoint. Paste the complete current `search_strategies/region_ranking.py` in the initial message (small shared dependency); without it the reconstructed package cannot run. Also paste the current `unittests/test_run_simulation.py` before runner edits, and `unittests/test_plot_simulation.py` (47 tests) if modifying visualization. The latest `unittests/test_simulator.py` (50 tests) is optional for runner-only work; preserve it locally. If archive attachments are supported, an archive of the actual source/tests can avoid this tradeoff, but do not assume support. Inspect corruption imports for additional dependencies; never stub missing code or claim a full regression from an incomplete package. Run the full expected 381-test regression locally and share the actual output before declaring Phase 4 fully validated. Do not overwrite omitted tests.
+
+Use readable comments especially math, minimal redundancy, brief explanations, type hints, standard-library unittest with a brief comment in each test explaining what it tests, downloadable Python files and commands runnable from SAREnv. Inspect actual files before implementation. Reuse working functionality and preserve architecture. Discuss unresolved research decisions before silently choosing defaults. Report actual execution and limitations, proposed decisions and qualitative context health; exact live context utilization is unavailable. Update checkpoint after finishing Step 17 and Part 6.

@@ -1,11 +1,12 @@
 """Integration tests for one closed-loop SAR episode."""
 import unittest
+from math import fsum
 from unittest.mock import patch
 
 import numpy as np
 
 from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.detection_model import DetectionModel, BeliefMap, explicit_update
+from my_experiments.simulation.detection_model import DetectionModel, BeliefMap, explicit_update, ImpossibleObservationError
 from my_experiments.simulation.results import TerminationReason
 from my_experiments.simulation.simulator import Simulator
 from my_experiments.search_strategies.base_strategy import BaseStrategy, StrategyView
@@ -462,6 +463,340 @@ class TestSimulator(unittest.TestCase):
         self.assertEqual(r.observations[-1].phase, 'sweep')
         self.assertEqual(r.completed_sweeps, 0)
         self.assertEqual(r.interrupted_region, 0)
+
+
+    def assert_mission_consistency(self, r):
+        """Check physical event history and derived result metrics together."""
+        start = r.config.resolve_start_position(r.initial_belief.shape)
+        position = start
+        distance = 0.0
+        # A distance identifies a physical occupancy, including the initial cell.
+        occupancies = {0.0: start}
+        for move in r.movements:
+            self.assertEqual(move.start, position)
+            self.assertGreater(move.distance, 0)
+            self.assertEqual(max(abs(a-b) for a,b in zip(move.start, move.end)), 1)
+            sr, sc = move.start
+            er, ec = move.end
+            for cell in ((sr, sc), (er, ec), (sr, ec), (er, sc)):
+                self.assertTrue(r.uav_traversable_mask[cell])
+            distance += move.distance
+            self.assertAlmostEqual(move.total_distance, distance)
+            self.assertGreater(move.total_distance, next(reversed(occupancies)))
+            position = move.end
+            occupancies[move.total_distance] = position
+        self.assertEqual(r.final_position, position)
+        self.assertEqual(r.trajectory, list(occupancies.values()))
+        self.assertAlmostEqual(r.distance_traveled, fsum(m.distance for m in r.movements))
+        self.assertLessEqual(r.distance_traveled, r.config.search_budget + 1e-9)
+        self.assertAlmostEqual(r.remaining_budget, r.config.search_budget-r.distance_traveled)
+        for phase, reported in [('transit', r.transit_distance), ('sweep', r.sweep_distance)]:
+            self.assertAlmostEqual(reported, fsum(m.distance for m in r.movements if m.phase == phase))
+        self.assertAlmostEqual(r.transit_distance+r.sweep_distance, r.distance_traveled)
+
+        # Observations must correspond to actual occupancy and occur in order.
+        distances = []
+        hits = []
+        for i, event in enumerate(r.observations):
+            self.assertEqual(event.index, i)
+            self.assertIn(event.total_distance, occupancies)
+            self.assertEqual(event.position, occupancies[event.total_distance])
+            self.assertIn(event.phase, ('transit', 'sweep'))
+            if not r.config.detect_during_transit:
+                self.assertEqual(event.phase, 'sweep')
+            expected_pd = r.sensor.P_D if event.position == r.target_position else 0.0
+            self.assertEqual(event.detection_probability, expected_pd)
+            distances.append(event.total_distance)
+            if event.detected:
+                hits.append(i)
+        self.assertEqual(distances, sorted(distances))
+        self.assertEqual(len(distances), len(set(distances)))
+        self.assertEqual(r.observation_count, len(distances))
+        if r.config.detect_during_transit and r.termination_reason != TerminationReason.ROUTE_FAILURE:
+            self.assertEqual(distances, list(occupancies))
+        if r.success:
+            self.assertEqual(hits, [len(r.observations)-1])
+            self.assertEqual(r.final_position, r.target_position)
+            self.assertEqual(r.distance_to_detection, r.observations[-1].total_distance)
+            self.assertEqual(r.distance_to_detection, r.distance_traveled)
+        else:
+            self.assertFalse(hits)
+            self.assertIsNone(r.distance_to_detection)
+
+        # Only the last selected region may be incomplete.
+        completed = len(r.regions_completed)
+        self.assertEqual(r.regions_completed, r.regions_started[:completed])
+        pending = r.regions_started[completed:]
+        self.assertLessEqual(len(pending), 1)
+        self.assertEqual(r.interrupted_region, pending[0] if pending else None)
+        self.assertEqual(r.completed_sweeps, completed)
+        self.assertEqual(r.unique_regions_completed, len(set(r.regions_completed)))
+        self.assertEqual(r.region_revisits, len(r.regions_started)-len(set(r.regions_started)))
+        self.assertEqual(r.immediate_revisits, sum(a == b for a,b in zip(r.regions_started, r.regions_started[1:])))
+        valid_observed = {o.position for o in r.observations if r.target_valid_mask[o.position]}
+        self.assertEqual(r.unique_valid_cells_observed, len(valid_observed))
+        self.assertAlmostEqual(r.coverage_fraction, len(valid_observed)/np.count_nonzero(r.target_valid_mask))
+        self.assertEqual(r.initial_zero_support_count, np.count_nonzero(r.target_valid_mask & (r.initial_belief == 0)))
+        self.assertAlmostEqual(r.initial_target_probability, r.initial_belief[r.target_position])
+        if r.final_belief is not None:
+            self.assertAlmostEqual(r.final_target_probability, r.final_belief[r.target_position])
+            final = r.belief_history[-1]
+            self.assertEqual(final.reason, 'final')
+            self.assertEqual(final.position, r.final_position)
+            self.assertEqual(final.observation_count, r.observation_count)
+            self.assertEqual(final.completed_sweeps, completed)
+            self.assertEqual(final.region_id, r.interrupted_region)
+            self.assertAlmostEqual(final.total_distance, r.distance_traveled)
+
+    def test_mission_consistency_across_strategies(self):
+        # Check full histories for both real policies on open and obstacle maps.
+        valid = np.ones((6, 8), bool)
+        valid[0, 0] = False  # Target-invalid but still traversable.
+        prior = valid / valid.sum()
+        obstacles = np.ones_like(valid)
+        obstacles[:4, 2] = False
+        for policy_type in (FixedRankedStrategy, AdaptiveGreedyStrategy):
+            for traversable in (np.ones_like(valid), obstacles):
+                for sensing in (True, False):
+                    with self.subTest(policy=policy_type.__name__, obstacles=not traversable.all(), sensing=sensing):
+                        r = self.run_episode(prior=prior, mask=valid, traversable=traversable,
+                                             target=(5,7), start=(0,0), budget=75.5, pd=0,
+                                             policy=policy_type(), detect_during_transit=sensing,
+                                             update_belief_during_transit=sensing)
+                        self.assertEqual(r.termination_reason, TerminationReason.BUDGET_EXHAUSTED)
+                        self.assertGreater(r.completed_sweeps, 1)
+                        self.assert_mission_consistency(r)
+
+    def test_mission_consistency_terminal_outcomes(self):
+        # Check success, impossible evidence, no progress and routing failure.
+        for policy_type in (FixedRankedStrategy, AdaptiveGreedyStrategy):
+            with self.subTest(policy=policy_type.__name__):
+                hit = self.run_episode(target=(0,1), pd=1, budget=20, policy=policy_type())
+                self.assertTrue(hit.success)
+                self.assert_mission_consistency(hit)
+        prior = np.zeros((4,4)); prior[0,0] = 1
+        impossible = self.run_episode(prior=prior, pd=1, policy=AdaptiveGreedyStrategy())
+        self.assertEqual(impossible.termination_reason, TerminationReason.IMPOSSIBLE_OBSERVATION)
+        self.assert_mission_consistency(impossible)
+        stalled = self.run_episode(prior=np.full((2,2), .25), target=(1,1), pd=0,
+                                   policy=AdaptiveGreedyStrategy())
+        self.assertEqual(stalled.termination_reason, TerminationReason.NO_PROGRESS)
+        self.assert_mission_consistency(stalled)
+        from my_experiments.simulation.movement import TransitRouteError
+        with patch('my_experiments.simulation.simulator.iter_transit_steps',
+                   side_effect=TransitRouteError('test')):
+            failed = self.run_episode(start=(2,2), policy=FixedRankedStrategy())
+        self.assertEqual(failed.termination_reason, TerminationReason.ROUTE_FAILURE)
+        self.assert_mission_consistency(failed)
+
+
+    def assert_bayesian_replay(self, r, decisions, *, updates_belief):
+        """Replay physical observations using the full-map Bayes reference."""
+        reference = r.initial_belief.copy()  # Operational prior, already floored.
+        history = [reference.copy()]
+        updates = 0
+        impossible = False
+        for event in r.observations:
+            eligible = (updates_belief and not event.detected
+                        and r.target_valid_mask[event.position]
+                        and (event.phase == 'sweep' or r.config.update_belief_during_transit))
+            if eligible:
+                try:
+                    # Use sensor P_D, never the privileged true-target probability.
+                    reference = explicit_update(reference, event.position, r.sensor.P_D,
+                                                r.target_valid_mask)
+                    updates += 1
+                except ImpossibleObservationError:
+                    # The failed update must retain the last consistent posterior.
+                    self.assertEqual(event.index, r.observation_count - 1)
+                    impossible = True
+            history.append(reference.copy())
+        self.assertEqual(impossible, r.termination_reason == TerminationReason.IMPOSSIBLE_OBSERVATION)
+        self.assertEqual(r.bayesian_update_count, updates)
+        self.assertAlmostEqual(r.final_target_probability, reference[r.target_position])
+        for snapshot in r.belief_history:
+            np.testing.assert_allclose(snapshot.belief, history[snapshot.observation_count],
+                                       rtol=1e-10, atol=1e-12)
+            self.assertAlmostEqual(snapshot.belief.sum(), 1.0)
+            self.assertTrue(np.all(snapshot.belief[~r.target_valid_mask] == 0))
+        np.testing.assert_allclose(r.final_belief, reference, rtol=1e-10, atol=1e-12)
+
+        # Independently sum the reference map at every policy decision boundary.
+        for count, view in decisions:
+            expected = {region.id: float(history[count][region.slices].sum())
+                        for region in view.regions}
+            self.assertEqual(set(view.region_probabilities), set(expected))
+            np.testing.assert_allclose(list(view.region_probabilities[k] for k in expected),
+                                       list(expected.values()), rtol=1e-10, atol=1e-12)
+            self.assertAlmostEqual(sum(view.region_probabilities.values()), 1.0)
+
+    def run_with_recorded_decisions(self, **kwargs):
+        """Capture public decision views and observation counts for offline checks."""
+        from my_experiments.search_strategies.base_strategy import build_strategy_view
+        decisions = []
+
+        def record_view(state, regions, **settings):
+            view = build_strategy_view(state, regions, **settings)
+            decisions.append((state.observation_count, view))
+            return view
+
+        with patch('my_experiments.simulation.simulator.build_strategy_view',
+                   side_effect=record_view):
+            result = self.run_episode(**kwargs)
+        return result, decisions
+
+    def test_full_mission_bayesian_replay(self):
+        # Combine real policies, floor restoration, independent masks and revisits.
+        valid = np.ones((6, 6), bool)
+        valid[0, 0] = False
+        traversable = np.ones_like(valid)
+        traversable[:3, 1] = False  # Valid target cells can be blocked for flight.
+        prior = valid.astype(float)
+        prior[2, 2] = 0
+        prior[0, 1] = 0  # The unreachable target receives floor mass.
+        prior /= prior.sum()
+        for policy_type in (AdaptiveGreedyStrategy, FixedRankedStrategy):
+            for sensing, transit_updates in ((True, True), (True, False), (False, False)):
+                with self.subTest(policy=policy_type.__name__, sensing=sensing,
+                                  transit_updates=transit_updates):
+                    r, decisions = self.run_with_recorded_decisions(
+                        prior=prior, mask=valid, traversable=traversable,
+                        target=(0, 1), start=(0, 0), budget=150.5, pd=.5,
+                        probability_floor=.1, policy=policy_type(),
+                        detect_during_transit=sensing, update_belief_during_transit=transit_updates,
+                        belief_snapshot_interval=1)
+                    self.assertEqual(r.termination_reason, TerminationReason.BUDGET_EXHAUSTED)
+                    self.assertGreater(r.completed_sweeps, 1)
+                    self.assertGreater(len(set(r.regions_completed)), 1)
+                    self.assertGreater(r.region_revisits, 0)
+                    self.assertGreater(len(decisions), 1)
+                    self.assertTrue(any(not valid[o.position] for o in r.observations))
+                    self.assertTrue(any(o.phase == 'transit' for o in r.observations) == sensing)
+                    self.assertAlmostEqual(r.initial_target_probability, .05)
+                    self.assertGreaterEqual(r.final_target_probability, r.initial_target_probability - 1e-12)
+                    self.assert_bayesian_replay(r, decisions,
+                                               updates_belief=policy_type is AdaptiveGreedyStrategy)
+
+    def test_bayesian_replay_terminal_observations(self):
+        # Hits do not apply a negative update; impossible misses preserve the posterior.
+        hit, decisions = self.run_with_recorded_decisions(
+            target=(0, 1), pd=1, policy=AdaptiveGreedyStrategy(), belief_snapshot_interval=1)
+        self.assertTrue(hit.success)
+        self.assertGreater(hit.bayesian_update_count, 0)
+        self.assert_bayesian_replay(hit, decisions, updates_belief=True)
+
+        prior = np.zeros((4, 4)); prior[0, 0] = .5; prior[0, 1] = .5
+        impossible, decisions = self.run_with_recorded_decisions(
+            prior=prior, pd=1, policy=AdaptiveGreedyStrategy(), belief_snapshot_interval=1)
+        self.assertEqual(impossible.termination_reason, TerminationReason.IMPOSSIBLE_OBSERVATION)
+        self.assertEqual(impossible.bayesian_update_count, 1)
+        self.assert_bayesian_replay(impossible, decisions, updates_belief=True)
+
+
+    def assert_reproducible_results(self, a, b):
+        """Compare complete episode histories, including saved posterior arrays."""
+        self.assertEqual(a.summary(), b.summary())
+        self.assertEqual(a.config, b.config)
+        self.assertEqual(a.sensor, b.sensor)
+        self.assertEqual(a.target_position, b.target_position)
+        self.assertEqual(a.final_position, b.final_position)
+        self.assertEqual(a.movements, b.movements)
+        self.assertEqual(a.observations, b.observations)
+        self.assertEqual(a.regions_started, b.regions_started)
+        self.assertEqual(a.regions_completed, b.regions_completed)
+        for name in ('initial_belief', 'target_valid_mask', 'uav_traversable_mask'):
+            np.testing.assert_array_equal(getattr(a, name), getattr(b, name))
+        self.assertEqual(len(a.belief_history), len(b.belief_history))
+        for left, right in zip(a.belief_history, b.belief_history):
+            # BeliefSnapshot deliberately has no generated array equality method.
+            for name in ('observation_count', 'position', 'total_distance',
+                         'region_id', 'completed_sweeps', 'reason'):
+                self.assertEqual(getattr(left, name), getattr(right, name))
+            np.testing.assert_array_equal(left.belief, right.belief)
+
+    def test_reproducible_obstacle_missions_after_different_inputs(self):
+        # A-B-A reuse must reset policy, state, reachability and sensor RNG.
+        config = SimulationConfig(regions_per_axis=2, start_position=(0, 0),
+                                  search_budget=80.5, random_seed=42,
+                                  belief_snapshot_interval=3, probability_floor=.1)
+        prior = np.ones((6, 6)); prior[5, 5] = 0; prior /= prior.sum()
+        traversable = np.ones((6, 6), dtype=bool)
+        traversable[:4, 2] = False
+        # Concentrate the second episode in a different region and change masks.
+        other_valid = np.ones((6, 6), dtype=bool); other_valid[0, 1] = False
+        other_prior = np.zeros((6, 6)); other_prior[4:, 4:] = .25
+        other_traversable = np.ones((6, 6), dtype=bool); other_traversable[:, 3] = False
+        for policy_type in (FixedRankedStrategy, AdaptiveGreedyStrategy):
+            with self.subTest(policy=policy_type.__name__):
+                sim = Simulator(config, DetectionModel(.35), policy_type())
+                a = sim.run(prior, (0, 1), uav_traversable_mask=traversable)
+                # A stochastic miss at the target exercises the episode RNG.
+                self.assertTrue(any(o.position == a.target_position and not o.detected
+                                    for o in a.observations))
+                self.assertGreater(a.completed_sweeps, 0)
+                self.assertTrue(a.belief_history)
+                b = sim.run(other_prior, (5, 5), target_valid_mask=other_valid,
+                            uav_traversable_mask=other_traversable)
+                self.assertNotEqual(a.target_position, b.target_position)
+                self.assertNotEqual(a.movements, b.movements)
+                self.assertEqual(b.termination_reason, TerminationReason.BUDGET_EXHAUSTED)
+                repeated = sim.run(prior, (0, 1), uav_traversable_mask=traversable)
+                fresh = Simulator(config, DetectionModel(.35), policy_type()).run(
+                    prior, (0, 1), uav_traversable_mask=traversable)
+                self.assert_reproducible_results(a, repeated)
+                self.assert_reproducible_results(fresh, repeated)
+                # Caller-owned arrays must survive both episodes unchanged.
+                expected = np.ones((6, 6)); expected[5, 5] = 0; expected /= expected.sum()
+                np.testing.assert_array_equal(prior, expected)
+                expected_mask = np.ones((6, 6), dtype=bool); expected_mask[:4, 2] = False
+                np.testing.assert_array_equal(traversable, expected_mask)
+
+
+    def test_snapshot_logging_does_not_change_missions(self):
+        # Logging must not change physical search, policy inputs or Bayesian updates.
+        prior = np.ones((6, 6)); prior[5, 5] = 0; prior /= prior.sum()
+        obstacle_mask = np.ones((6, 6), dtype=bool)
+        obstacle_mask[:4, 2] = False
+        modes = ((None, False), (None, True), (1, False), (1, True))
+        for policy_type in (FixedRankedStrategy, AdaptiveGreedyStrategy):
+            for obstacles in (False, True):
+                for target in ((0, 1), (5, 5)):
+                    baseline = None
+                    for interval, after_sweep in modes:
+                        with self.subTest(policy=policy_type.__name__, obstacles=obstacles,
+                                          target=target, interval=interval, after_sweep=after_sweep):
+                            r, decisions = self.run_with_recorded_decisions(
+                                prior=prior, target=target, start=(0, 0), budget=80.5,
+                                pd=.35, random_seed=42, probability_floor=.1,
+                                traversable=obstacle_mask if obstacles else None,
+                                policy=policy_type(), belief_snapshot_interval=interval,
+                                snapshot_after_sweep=after_sweep)
+                            self.assert_mission_consistency(r)
+                            if baseline is None:
+                                baseline = (r, decisions)
+                            a, original_views = baseline
+                            # Config and history intentionally differ; compare execution only.
+                            self.assertEqual(r.summary(), a.summary())
+                            self.assertEqual(r.movements, a.movements)
+                            self.assertEqual(r.observations, a.observations)
+                            self.assertEqual(r.regions_started, a.regions_started)
+                            self.assertEqual(r.regions_completed, a.regions_completed)
+                            self.assertEqual(r.final_position, a.final_position)
+                            self.assertEqual(decisions, original_views)
+                            for name in ('initial_belief', 'target_valid_mask', 'uav_traversable_mask'):
+                                np.testing.assert_array_equal(getattr(r, name), getattr(a, name))
+                            if interval is None and not after_sweep:
+                                self.assertEqual(r.belief_history, ())
+                                self.assertIsNone(r.final_belief)
+                            else:
+                                self.assertEqual(r.belief_history[0].reason, 'initial')
+                                self.assertEqual(r.belief_history[-1].reason, 'final')
+                                self.assertEqual(sum(s.reason == 'sweep' for s in r.belief_history),
+                                                 r.completed_sweeps if after_sweep else 0)
+                                self.assertEqual(sum(s.reason == 'interval' for s in r.belief_history),
+                                                 r.observation_count if interval else 0)
+                                self.assert_bayesian_replay(r, decisions,
+                                    updates_belief=policy_type is AdaptiveGreedyStrategy)
 
 
 if __name__ == '__main__':

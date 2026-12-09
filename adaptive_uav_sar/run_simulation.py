@@ -1,4 +1,4 @@
-"""Run a matched synthetic SAR trial from the project root.
+"""Run a matched synthetic SAR trial from the SAREnv root.
 
 The runner prepares experimental inputs; Simulator owns all search execution.
 """
@@ -20,6 +20,7 @@ from .simulation.config import SimulationConfig
 from .simulation.detection_model import DetectionModel
 from .simulation.probability_support import normalize_prior
 from .simulation.results import SimulationResult
+from .simulation.pathfinding import reachable_cells
 from .simulation.simulator import Simulator
 from .search_strategies.fixed_rank import FixedRankedStrategy
 from .search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
@@ -38,12 +39,15 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
               sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'),
               corruption='spatial_displacement', alpha=.5, mode=None,
               target_seed=42, corruption_seed=43, weighting_m=4, weighting_k=2,
-              floor_epsilon=.01, confidence_include_zero_cells=False) -> TrialResult:
-    """Run one matched trial on a fully valid, obstacle-free rectangular grid.
+              floor_epsilon=.01, confidence_include_zero_cells=False,
+              target_valid_mask: np.ndarray | None = None,
+              uav_traversable_mask: np.ndarray | None = None) -> TrialResult:
+    """Run one matched trial with optional independent target and UAV masks.
 
     The config's random_seed controls sensing. Its probability_floor must be
     zero; floor_epsilon is used only for S5/S7. All other config settings are
     shared. Corruption mode defaults depend on the selected corruption family.
+    Masks default to all True; unreachable target-valid mass is retained.
     """
     strategies = tuple(strategies)
     supported = {'S1', 'S2', 'S3', 'S4', 'S5', 'S7'}
@@ -56,10 +60,23 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
     for seed in (target_seed, corruption_seed):
         if type(seed) is not int or seed < 0:
             raise ValueError('Target and corruption seeds must be nonnegative integers.')
-    truth = normalize_prior(ground_truth)
+    # Mask truth by physical target validity only, never by flight access.
+    truth = normalize_prior(ground_truth, target_valid_mask)
     config.validate_for_map(truth.shape)
+    valid = (np.ones(truth.shape, dtype=bool) if target_valid_mask is None
+             else np.asarray(target_valid_mask).copy())
+    traversable = (np.ones(truth.shape, dtype=bool) if uav_traversable_mask is None
+                   else np.asarray(uav_traversable_mask).copy())
+    if traversable.shape != truth.shape or traversable.dtype != np.bool_:
+        raise ValueError('uav_traversable_mask must be a Boolean array matching the truth shape.')
     if config.invalid_cells_as_obstacles:
-        raise NotImplementedError('Obstacle-aware experiments are not implemented.')
+        traversable &= valid
+    start = config.resolve_start_position(truth.shape)
+    if not traversable[start]:
+        raise ValueError('UAV starting cell is blocked.')
+    # Reachability is analysis-only here; Simulator computes its own routing data.
+    reachable = (traversable if np.all(traversable)
+                 else reachable_cells(start, traversable))
 
     # NumPy samples a flattened categorical distribution. Convert the sampled
     # index back to (row, column), never sample from the corrupted map.
@@ -75,7 +92,7 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
     elif corruption == 'incorrect_confidence':
         if mode is not None:
             raise ValueError('Confidence corruption has no selectable mode.')
-        mask = np.ones(truth.shape, dtype=bool) if confidence_include_zero_cells else None
+        mask = valid if confidence_include_zero_cells else None
         corrupted, info = incorrect_confidence(truth, alpha, valid_mask=mask)
     elif corruption == 'incorrect_relative_weighting':
         corrupted, info = incorrect_relative_weighting(
@@ -85,7 +102,12 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
         raise ValueError(f'Unknown corruption family: {corruption}')
     # Even crop outputs must have unit mass before entering SimulationState.
     # Do not floor here: SimulationState applies the configured epsilon once.
-    corrupted = normalize_prior(corrupted)
+    pre_mask = normalize_prior(corrupted)
+    pre_mask_tv = float(.5 * np.abs(truth - pre_mask).sum())
+    masked_mass = float(pre_mask[~valid].sum())
+    if not np.any(pre_mask[valid] > 0):
+        raise ValueError('Corruption leaves no positive probability mass on target-valid cells.')
+    corrupted = normalize_prior(pre_mask, valid)
     truth.setflags(write=False)
     corrupted.setflags(write=False)
 
@@ -94,7 +116,17 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
                     target_position=target, map_shape=truth.shape,
                     config=asdict(config), sensor=asdict(sensor),
                     floor_epsilon=floor_epsilon,
-                    pre_floor_zero_support_count=int(np.count_nonzero(corrupted == 0)),
+                    target_valid_cell_count=int(np.count_nonzero(valid)),
+                    target_invalid_cell_count=int(np.count_nonzero(~valid)),
+                    uav_traversable_cell_count=int(np.count_nonzero(traversable)),
+                    uav_blocked_cell_count=int(np.count_nonzero(~traversable)),
+                    reachable_cell_count=int(np.count_nonzero(reachable)),
+                    target_reachable=bool(reachable[target]),
+                    ground_truth_unreachable_mass=float(truth[~reachable].sum()),
+                    corrupted_prior_unreachable_mass=float(corrupted[~reachable].sum()),
+                    corruption_masked_mass=masked_mass,
+                    pre_mask_tv=pre_mask_tv,
+                    pre_floor_zero_support_count=int(np.count_nonzero(valid & (corrupted == 0))),
                     pre_floor_target_probability=float(corrupted[target]),
                     whole_map_tv=float(.5 * np.abs(truth - corrupted).sum()))
     results = []
@@ -102,10 +134,11 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
         # S1 gets the correct prior; S4 starts uniformly; all other implemented
         # experimental policies share the same corrupted map before flooring.
         prior = truth if name == 'S1' else (
-            np.full(truth.shape, 1 / truth.size) if name == 'S4' else corrupted)
+            valid.astype(float) / np.count_nonzero(valid) if name == 'S4' else corrupted)
         episode_config = replace(config, probability_floor=floor_epsilon) if name in ('S5', 'S7') else config
         policy = FixedRankedStrategy() if name in ('S2', 'S7') else AdaptiveGreedyStrategy()
-        result = Simulator(episode_config, sensor, policy, name).run(prior, target)
+        result = Simulator(episode_config, sensor, policy, name).run(
+            prior, target, target_valid_mask=valid, uav_traversable_mask=traversable)
         results.append(result)
     return TrialResult(truth, corrupted, metadata, tuple(results))
 
@@ -123,7 +156,7 @@ def summary_rows(trial: TrialResult) -> list[dict]:
                          uses_corrupted_prior=uses_corruption,
                          scenario_whole_map_tv=m['whole_map_tv'],
                          pre_floor_zero_support_count=(m['pre_floor_zero_support_count'] if uses_corruption else
-                                                       int(np.count_nonzero(result.initial_belief == 0))),
+                                                       result.initial_zero_support_count),
                          pre_floor_target_probability=(m['pre_floor_target_probability'] if uses_corruption else
                                                        result.initial_target_probability)))
     return rows
@@ -156,14 +189,89 @@ def save_trial(trial: TrialResult, output_dir: Path) -> None:
         writer.writerows(rows)
     with (output_dir / 'metadata.json').open('w', encoding='utf-8') as f:
         json.dump(_json_safe(trial.metadata), f, indent=2, allow_nan=False)
+    # The first result already stores the shared effective masks; no new
+    # persistent mask fields are needed on TrialResult.
+    first = trial.results[0]
     np.savez_compressed(output_dir / 'scenario_maps.npz', ground_truth=trial.ground_truth,
-                        corrupted_prior=trial.corrupted_prior)
+                        corrupted_prior=trial.corrupted_prior,
+                        target_valid_mask=first.target_valid_mask,
+                        uav_traversable_mask=first.uav_traversable_mask)
+
+
+# Plot selection is separate from simulation configuration and research settings.
+PLOT_TYPES = ('overview', 'belief-evolution', 'diagnostics', 'comparison', 'animation')
+
+
+def save_trial_plots(trial: TrialResult, output_dir: Path, *, plots,
+                     animation_frames: int = 500, animation_fps: int = 20,
+                     animation_format: str = 'gif') -> None:
+    """Export selected visualizations from existing results to output_dir/plots.
+
+    No simulation, posterior replay or snapshot generation occurs here.
+    Existing figures owned by the caller are left open. Each new figure is
+    closed after its export, including when a plotting function raises.
+    """
+    selected = set(plots)
+    if not selected <= set(PLOT_TYPES) | {'all'}:
+        raise ValueError('Unknown plot type.')
+    if not selected:
+        return
+    if 'all' in selected:
+        selected = set(PLOT_TYPES)
+    if 'animation' in selected:
+        if type(animation_frames) is not int or animation_frames < 2:
+            raise ValueError('animation_frames must be an integer >= 2.')
+        if type(animation_fps) is not int or animation_fps < 1:
+            raise ValueError('animation_fps must be a positive integer.')
+        if animation_format not in ('gif', 'mp4'):
+            raise ValueError('animation_format must be gif or mp4.')
+
+    # Import the visualization layer only when explicitly requested.
+    import matplotlib.pyplot as plt
+    from .plots import plot_simulation as plotting
+
+    path = Path(output_dir) / 'plots'
+    # Never overwrite an existing visualization export.
+    path.mkdir(exist_ok=False)
+
+    def export(function, *args, **kwargs):
+        existing = set(plt.get_fignums())
+        try:
+            # Save synchronously; keep the returned figure/animation alive
+            # through export. No interactive windows are opened by the runner.
+            return function(*args, show=False, **kwargs)
+        finally:
+            for number in set(plt.get_fignums()) - existing:
+                plt.close(number)
+
+    for result in trial.results:
+        name = result.strategy_name
+        if 'overview' in selected:
+            export(plotting.plot_simulation, result, ground_truth=trial.ground_truth,
+                   save_path=path / f'{name}_overview.png')
+        if 'belief-evolution' in selected:
+            export(plotting.plot_belief_evolution, result,
+                   save_path=path / f'{name}_belief_evolution.png')
+        if 'diagnostics' in selected:
+            export(plotting.plot_search_diagnostics, result,
+                   save_path=path / f'{name}_diagnostics.png')
+        if 'animation' in selected:
+            export(plotting.animate_simulation, result, fps=animation_fps,
+                   max_frames=animation_frames,
+                   save_path=path / f'{name}_animation.{animation_format}')
+    if 'comparison' in selected:
+        export(plotting.plot_trial_comparison, trial,
+               save_path=path / 'strategy_comparison.png',
+               metrics_save_path=path / 'strategy_metrics.png')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--size', type=int, default=100, help='Synthetic square map size')
     parser.add_argument('--truth-npy', type=Path, help='Optional custom synthetic truth map')
+    parser.add_argument('--target-valid-mask-npy', type=Path, help='Optional Boolean target-validity mask')
+    parser.add_argument('--uav-traversable-mask-npy', type=Path, help='Optional Boolean UAV traversability mask')
+    parser.add_argument('--invalid-cells-as-obstacles', action='store_true')
     parser.add_argument('--strategies', nargs='+', default=['S1', 'S2', 'S3'])
     parser.add_argument('--corruption', choices=['spatial_displacement', 'incorrect_confidence',
                                                   'incorrect_relative_weighting'], default='spatial_displacement')
@@ -184,23 +292,43 @@ def main():
     parser.add_argument('--no-sweep-snapshots', action='store_true')
     parser.add_argument('--snapshot-interval', type=int)
     parser.add_argument('--output-dir', type=Path, help='Optional NEW directory for trial files')
+    parser.add_argument('--plots', nargs='+', choices=(*PLOT_TYPES, 'all'), default=(),
+                        help='Optional plot exports (all includes animation); requires --output-dir')
+    parser.add_argument('--animation-frames', type=int, default=500)
+    parser.add_argument('--animation-fps', type=int, default=20)
+    parser.add_argument('--animation-format', choices=['gif', 'mp4'], default='gif')
     args = parser.parse_args()
+    if args.plots and args.output_dir is None:
+        parser.error('--plots requires --output-dir')
+    if 'animation' in args.plots or 'all' in args.plots:
+        if args.animation_frames < 2 or args.animation_fps < 1:
+            parser.error('Animation requires at least 2 frames and positive fps')
+        if args.animation_format == 'mp4':
+            from matplotlib.animation import writers
+            if not writers.is_available('ffmpeg'):
+                parser.error('MP4 export requires FFmpeg; use GIF instead')
     if args.truth_npy is None and args.size < 2:
         parser.error('--size must be at least 2 for the synthetic helper')
     config = SimulationConfig(search_budget=args.budget, regions_per_axis=args.regions,
                               random_seed=args.sensor_seed,
+                              invalid_cells_as_obstacles=args.invalid_cells_as_obstacles,
                               detect_during_transit=not args.no_transit_sensing,
                               update_belief_during_transit=not (args.no_transit_sensing or args.no_transit_updates),
                               snapshot_after_sweep=not args.no_sweep_snapshots,
                               belief_snapshot_interval=args.snapshot_interval)
     truth = (np.load(args.truth_npy, allow_pickle=False) if args.truth_npy is not None
              else gaussian_mixture_heatmap(args.size))
+    valid = (np.load(args.target_valid_mask_npy, allow_pickle=False)
+             if args.target_valid_mask_npy is not None else None)
+    traversable = (np.load(args.uav_traversable_mask_npy, allow_pickle=False)
+                   if args.uav_traversable_mask_npy is not None else None)
     trial = run_trial(truth, config, DetectionModel(args.pd), strategies=args.strategies,
                       corruption=args.corruption, alpha=args.alpha, mode=args.mode,
                       target_seed=args.target_seed, corruption_seed=args.corruption_seed,
                       weighting_m=args.weighting_m, weighting_k=args.weighting_k,
                       floor_epsilon=args.floor_epsilon,
-                      confidence_include_zero_cells=args.confidence_include_zero_cells)
+                      confidence_include_zero_cells=args.confidence_include_zero_cells,
+                      target_valid_mask=valid, uav_traversable_mask=traversable)
     print(f"Target: {trial.metadata['target_position']} | map: {truth.shape} | "
           f"corruption: {args.corruption} | alpha: {args.alpha} | TV: {trial.metadata['whole_map_tv']:.4f}")
     print(f"{'Strategy':<10} {'Termination':<25} {'Distance':>10} {'Obs':>8} {'Sweeps':>8} {'Coverage':>10}")
@@ -210,6 +338,14 @@ def main():
     if args.output_dir is not None:
         save_trial(trial, args.output_dir)
         print(f'Saved trial to {args.output_dir}')
+        if args.plots:
+            if not (config.snapshot_after_sweep or config.belief_snapshot_interval):
+                print('Belief logging disabled: plots will use the available initial belief only.')
+            save_trial_plots(trial, args.output_dir, plots=args.plots,
+                             animation_frames=args.animation_frames,
+                             animation_fps=args.animation_fps,
+                             animation_format=args.animation_format)
+            print(f'Saved plots to {args.output_dir / "plots"}')
 
 
 if __name__ == '__main__':
