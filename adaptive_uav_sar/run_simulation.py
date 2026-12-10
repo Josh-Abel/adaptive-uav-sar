@@ -1,4 +1,4 @@
-"""Run a matched synthetic SAR trial from the SAREnv root.
+"""Run a matched synthetic SAR trial from the adaptive-uav-sar root.
 
 The runner prepares experimental inputs; Simulator owns all search execution.
 """
@@ -24,6 +24,7 @@ from .simulation.pathfinding import reachable_cells
 from .simulation.simulator import Simulator
 from .search_strategies.fixed_rank import FixedRankedStrategy
 from .search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
+from .search_strategies.conventional_coverage import ConventionalCoverageStrategy
 
 
 @dataclass(frozen=True, eq=False)
@@ -39,6 +40,7 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
               sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'),
               corruption='spatial_displacement', alpha=.5, mode=None,
               target_seed=42, corruption_seed=43, weighting_m=4, weighting_k=2,
+              target_position: tuple[int, int] | None = None,
               floor_epsilon=.01, confidence_include_zero_cells=False,
               target_valid_mask: np.ndarray | None = None,
               uav_traversable_mask: np.ndarray | None = None) -> TrialResult:
@@ -48,16 +50,18 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
     zero; floor_epsilon is used only for S5/S7. All other config settings are
     shared. Corruption mode defaults depend on the selected corruption family.
     Masks default to all True; unreachable target-valid mass is retained.
+    Explicit target_position overrides sampling, including target_seed.
+    Any in-bounds target-valid cell is allowed, regardless of probability or reachability.
     """
     strategies = tuple(strategies)
-    supported = {'S1', 'S2', 'S3', 'S4', 'S5', 'S7'}
+    supported = {'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'}
     if not strategies or len(set(strategies)) != len(strategies) or not set(strategies) <= supported:
-        raise ValueError('Choose distinct implemented strategies: S1, S2, S3, S4, S5, S7.')
+        raise ValueError('Choose distinct implemented strategies: S1, S2, S3, S4, S5, S6, S7.')
     if config.probability_floor != 0:
         raise ValueError('Use floor_epsilon for S5/S7, not config.probability_floor.')
     if not math.isfinite(floor_epsilon) or not 0 <= floor_epsilon < 1:
         raise ValueError('floor_epsilon must be in [0, 1).')
-    for seed in (target_seed, corruption_seed):
+    for seed in ((target_seed, corruption_seed) if target_position is None else (corruption_seed,)):
         if type(seed) is not int or seed < 0:
             raise ValueError('Target and corruption seeds must be nonnegative integers.')
     # Mask truth by physical target validity only, never by flight access.
@@ -78,11 +82,22 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
     reachable = (traversable if np.all(traversable)
                  else reachable_cells(start, traversable))
 
-    # NumPy samples a flattened categorical distribution. Convert the sampled
-    # index back to (row, column), never sample from the corrupted map.
-    rng = np.random.default_rng(target_seed)
-    index = rng.choice(truth.size, p=truth.ravel())
-    target = tuple(map(int, np.unravel_index(index, truth.shape)))
+    # Explicit placements need physical validity, not probability support.
+    # Phase 6 eligibility restrictions belong to the experimental target selector.
+    if target_position is None:
+        rng = np.random.default_rng(target_seed)
+        index = rng.choice(truth.size, p=truth.ravel())
+        target = tuple(map(int, np.unravel_index(index, truth.shape)))
+        selection_mode = 'sampled'
+    else:
+        if (not isinstance(target_position, tuple) or len(target_position) != 2
+                or any(type(v) is not int for v in target_position)
+                or not all(0 <= v < n for v, n in zip(target_position, truth.shape))):
+            raise ValueError('target_position must be an in-bounds (row, column) integer tuple.')
+        if not valid[target_position]:
+            raise ValueError('Target must be in a valid cell.')
+        target = target_position
+        selection_mode = 'explicit'
 
     # Each corruption function already returns its achieved severity and other
     # diagnostics. Keep these rather than reimplementing its mathematics.
@@ -112,7 +127,8 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
     corrupted.setflags(write=False)
 
     metadata = dict(corruption=corruption, corruption_info=info, alpha=float(alpha),
-                    target_seed=target_seed, corruption_seed=corruption_seed,
+                    target_seed=target_seed if selection_mode == 'sampled' else None,
+                    target_selection_mode=selection_mode, corruption_seed=corruption_seed,
                     target_position=target, map_shape=truth.shape,
                     config=asdict(config), sensor=asdict(sensor),
                     floor_epsilon=floor_epsilon,
@@ -130,17 +146,40 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
                     pre_floor_target_probability=float(corrupted[target]),
                     whole_map_tv=float(.5 * np.abs(truth - corrupted).sum()))
     results = []
+    # S4 and S6 share the same numerical input; Simulator creates independent state.
+    uniform_prior = (valid.astype(float) / np.count_nonzero(valid)
+                     if any(name in ('S4', 'S6') for name in strategies) else None)
     for name in strategies:
-        # S1 gets the correct prior; S4 starts uniformly; all other implemented
-        # experimental policies share the same corrupted map before flooring.
-        prior = truth if name == 'S1' else (
-            valid.astype(float) / np.count_nonzero(valid) if name == 'S4' else corrupted)
+        if name == 'S1':
+            prior = truth
+        elif name in ('S4', 'S6'):
+            prior = uniform_prior
+        else:
+            prior = corrupted
         episode_config = replace(config, probability_floor=floor_epsilon) if name in ('S5', 'S7') else config
-        policy = FixedRankedStrategy() if name in ('S2', 'S7') else AdaptiveGreedyStrategy()
+        if name == 'S6':
+            policy = ConventionalCoverageStrategy()
+        elif name in ('S2', 'S7'):
+            policy = FixedRankedStrategy()
+        else:
+            policy = AdaptiveGreedyStrategy()
         result = Simulator(episode_config, sensor, policy, name).run(
             prior, target, target_valid_mask=valid, uav_traversable_mask=traversable)
         results.append(result)
+    metadata['strategy_metadata'] = {name: strategy_metadata(name) for name in strategies}
     return TrialResult(truth, corrupted, metadata, tuple(results))
+
+
+def strategy_metadata(name: str) -> dict:
+    """Describe the policy's information use, independent of observed outcomes."""
+    prior_types = {'S1': 'correct', 'S2': 'corrupted', 'S3': 'corrupted',
+                   'S4': 'uniform', 'S5': 'corrupted', 'S6': 'uniform_placeholder',
+                   'S7': 'corrupted'}
+    return dict(prior_type=prior_types[name],
+                uses_probability_for_selection=name != 'S6',
+                updates_belief=name in ('S1', 'S3', 'S4', 'S5'),
+                belief_is_operational=name != 'S6',
+                uses_corrupted_prior=name in ('S2', 'S3', 'S5', 'S7'))
 
 
 def summary_rows(trial: TrialResult) -> list[dict]:
@@ -148,12 +187,13 @@ def summary_rows(trial: TrialResult) -> list[dict]:
     rows = []
     m = trial.metadata
     for result in trial.results:
-        uses_corruption = result.strategy_name not in ('S1', 'S4')
-        rows.append(dict(**result.summary(), scenario_corruption=m['corruption'],
+        policy_info = strategy_metadata(result.strategy_name)
+        uses_corruption = policy_info['uses_corrupted_prior']
+        rows.append(dict(**result.summary(), **policy_info, scenario_corruption=m['corruption'],
                          scenario_alpha=m['alpha'], target_seed=m['target_seed'],
+                         target_selection_mode=m['target_selection_mode'],
                          corruption_seed=m['corruption_seed'],
                          target_row=m['target_position'][0], target_col=m['target_position'][1],
-                         uses_corrupted_prior=uses_corruption,
                          scenario_whole_map_tv=m['whole_map_tv'],
                          pre_floor_zero_support_count=(m['pre_floor_zero_support_count'] if uses_corruption else
                                                        result.initial_zero_support_count),
@@ -284,6 +324,8 @@ def main():
     parser.add_argument('--budget', type=float, default=20_000)
     parser.add_argument('--pd', type=float, default=.8)
     parser.add_argument('--target-seed', type=int, default=42)
+    parser.add_argument('--target-position', nargs=2, type=int, metavar=('ROW', 'COL'),
+                        help='Explicit zero-based target coordinates; overrides target sampling')
     parser.add_argument('--corruption-seed', type=int, default=43)
     parser.add_argument('--sensor-seed', type=int, default=44)
     parser.add_argument('--floor-epsilon', type=float, default=.01)
@@ -325,6 +367,7 @@ def main():
     trial = run_trial(truth, config, DetectionModel(args.pd), strategies=args.strategies,
                       corruption=args.corruption, alpha=args.alpha, mode=args.mode,
                       target_seed=args.target_seed, corruption_seed=args.corruption_seed,
+                      target_position=tuple(args.target_position) if args.target_position is not None else None,
                       weighting_m=args.weighting_m, weighting_k=args.weighting_k,
                       floor_epsilon=args.floor_epsilon,
                       confidence_include_zero_cells=args.confidence_include_zero_cells,

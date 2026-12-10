@@ -107,7 +107,7 @@ class TestRunSimulation(unittest.TestCase):
 
     def test_input_validation(self):
         # Reject unsupported strategies, modes and invalid seed/floor parameters.
-        for kwargs in (dict(strategies=('S6',)), dict(strategies=('S1', 'S1')),
+        for kwargs in (dict(strategies=('S8',)), dict(strategies=('S1', 'S1')),
                        dict(strategies=()), dict(target_seed=-1), dict(floor_epsilon=1),
                        dict(corruption='incorrect_confidence', mode='wrap'),
                        dict(corruption='unknown')):
@@ -432,6 +432,182 @@ class TestObstacleAwareRunner(unittest.TestCase):
             meta = json.loads((out / 'metadata.json').read_text())
             self.assertEqual(meta['uav_blocked_cell_count'], 2)
             self.assertEqual(meta['target_valid_cell_count'], 15)
+
+
+class TestExplicitTargetsAndS6(unittest.TestCase):
+    def trial(self, truth=None, **kwargs):
+        if truth is None:
+            truth = np.arange(1., 17).reshape(4, 4)
+        kwargs.setdefault('target_position', (0, 1))
+        kwargs.setdefault('strategies', ('S6',))
+        config = SimulationConfig(regions_per_axis=2, search_budget=25)
+        return run_trial(truth, config, DetectionModel(.8), **kwargs)
+
+    def test_explicit_target(self):
+        # Use the supplied coordinates in every episode.
+        t = self.trial(strategies=tuple(f'S{i}' for i in range(1, 8)))
+        self.assertEqual(len(t.results), 7)
+        self.assertTrue(all(r.target_position == (0, 1) for r in t.results))
+
+    def test_no_sampling(self):
+        # An explicit target must not invoke the target-sampling RNG.
+        # Use confidence corruption (no RNG) and mock execution, which owns its RNG.
+        with patch('adaptive_uav_sar.run_simulation.np.random.default_rng') as rng,                 patch('adaptive_uav_sar.run_simulation.Simulator.run'):
+            self.trial(corruption='incorrect_confidence')
+            rng.assert_not_called()
+
+    def test_unused_seed(self):
+        # The seed has no effect when target sampling is bypassed.
+        a = self.trial(target_seed=-1)
+        b = self.trial(target_seed=123)
+        self.assertIsNone(a.metadata['target_seed'])
+        self.assertEqual(summary_rows(a), summary_rows(b))
+        self.assertEqual(a.results[0].observations, b.results[0].observations)
+
+    def test_explicit_metadata(self):
+        # Preserve placement mode and resolved coordinates in exported rows.
+        t = self.trial()
+        self.assertEqual(t.metadata['target_selection_mode'], 'explicit')
+        self.assertEqual(t.metadata['target_position'], (0, 1))
+        row = summary_rows(t)[0]
+        self.assertEqual(row['target_selection_mode'], 'explicit')
+        self.assertIsNone(row['target_seed'])
+        self.assertEqual((row['target_row'], row['target_col']), (0, 1))
+
+    def test_sampled_metadata(self):
+        # Preserve legacy seeded sampling and identify its mode.
+        a = self.trial(target_position=None, target_seed=12)
+        b = self.trial(target_position=None, target_seed=12)
+        self.assertEqual(a.metadata['target_selection_mode'], 'sampled')
+        self.assertEqual(a.metadata['target_seed'], 12)
+        self.assertEqual(summary_rows(a), summary_rows(b))
+
+    def test_out_of_bounds(self):
+        # Reject coordinates outside either map axis.
+        for target in ((-1, 0), (4, 0), (0, -1), (0, 4)):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                self.trial(target_position=target)
+
+    def test_malformed_coordinates(self):
+        # Match SimulationState's strict tuple of Python integers contract.
+        for target in ([0, 1], (0,), (0, 1, 2), (True, 1), (0., 1), '01', 1):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                self.trial(target_position=target)
+
+    def test_invalid_target(self):
+        # Reject a physically invalid target before executing any episode.
+        valid = np.ones((4, 4), dtype=bool); valid[0, 1] = False
+        with patch('adaptive_uav_sar.run_simulation.Simulator.run') as run:
+            with self.assertRaises(ValueError):
+                self.trial(target_valid_mask=valid)
+            run.assert_not_called()
+
+    def test_zero_truth_target(self):
+        # Generic explicit placement need not lie in reference support.
+        truth = np.zeros((4, 4)); truth[3, 3] = 1
+        t = self.trial(truth, alpha=0)
+        self.assertEqual(t.ground_truth[0, 1], 0)
+        self.assertEqual(t.results[0].target_position, (0, 1))
+
+    def test_unreachable_target(self):
+        # Target validity and flight reachability remain separate.
+        flight = np.ones((4, 4), dtype=bool); flight[0, 1] = False
+        t = self.trial(uav_traversable_mask=flight)
+        self.assertFalse(t.metadata['target_reachable'])
+        self.assertFalse(t.results[0].success)
+
+    def test_start_target(self):
+        # Explicit placement may coincide with initial occupancy.
+        t = self.trial(target_position=(2, 2))
+        self.assertEqual(t.results[0].target_position, (2, 2))
+
+    def test_uniform_placeholder(self):
+        # S4 and S6 start uniformly but use separate episode states.
+        t = self.trial(strategies=('S4', 'S6'))
+        a, b = t.results
+        np.testing.assert_array_equal(b.initial_belief, np.full((4, 4), 1/16))
+        np.testing.assert_array_equal(a.initial_belief, b.initial_belief)
+        self.assertFalse(np.shares_memory(a.initial_belief, b.initial_belief))
+        np.testing.assert_array_equal(b.initial_belief, b.final_belief)
+        self.assertEqual(b.bayesian_update_count, 0)
+
+    def test_masked_placeholder(self):
+        # Uniformity is over target-valid cells, not traversable cells.
+        valid = np.ones((4, 4), dtype=bool); valid[0, 0] = False
+        flight = np.ones_like(valid); flight[3, 3] = False
+        t = self.trial(target_valid_mask=valid, uav_traversable_mask=flight)
+        np.testing.assert_allclose(t.results[0].initial_belief, valid / valid.sum())
+
+    def test_no_floor_s6(self):
+        # Requested epsilon applies only to S5 and S7.
+        t = self.trial(floor_epsilon=.2)
+        self.assertEqual(t.results[0].config.probability_floor, 0)
+        self.assertEqual(t.results[0].bayesian_update_count, 0)
+
+    def test_s6_cross_corruption(self):
+        # Different corruption maps must not change S6's physical episode.
+        a = self.trial(alpha=0)
+        b = self.trial(alpha=1)
+        self.assertFalse(np.array_equal(a.corrupted_prior, b.corrupted_prior))
+        x, y = a.results[0], b.results[0]
+        for field in ('movements', 'observations', 'regions_started', 'regions_completed',
+                      'termination_reason', 'success', 'distance_traveled', 'distance_to_detection'):
+            self.assertEqual(getattr(x, field), getattr(y, field), field)
+        self.assertEqual(x.summary(), y.summary())
+
+    def test_strategy_metadata(self):
+        # Distinguish operational priors from S6's unused placeholder.
+        names = tuple(f'S{i}' for i in range(1, 8))
+        t = self.trial(strategies=names)
+        for name, row in zip(names, summary_rows(t)):
+            expected = {'S1': 'correct', 'S2': 'corrupted', 'S3': 'corrupted',
+                        'S4': 'uniform', 'S5': 'corrupted', 'S6': 'uniform_placeholder',
+                        'S7': 'corrupted'}[name]
+            self.assertEqual(row['prior_type'], expected)
+            self.assertEqual(row['uses_corrupted_prior'], name in ('S2', 'S3', 'S5', 'S7'))
+            self.assertEqual(row['updates_belief'], name in ('S1', 'S3', 'S4', 'S5'))
+            self.assertEqual(row['belief_is_operational'], name != 'S6')
+            self.assertEqual(row['uses_probability_for_selection'], name != 'S6')
+            for key, value in t.metadata['strategy_metadata'][name].items():
+                self.assertEqual(row[key], value)
+        row = summary_rows(t)[5]
+        self.assertEqual(row['pre_floor_zero_support_count'], 0)
+        self.assertEqual(row['pre_floor_target_probability'], 1/16)
+
+    def test_s6_only_prepares_corruption(self):
+        # Preserve the shared scenario-map contract even for S6 alone.
+        t = self.trial(alpha=1)
+        self.assertAlmostEqual(t.corrupted_prior.sum(), 1)
+        self.assertFalse(np.array_equal(t.ground_truth, t.corrupted_prior))
+
+    def test_cli_explicit_export(self):
+        # Exercise actual CLI parsing, execution and JSON/CSV metadata export.
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'trial'
+            truth_path = Path(tmp) / 'truth.npy'
+            np.save(truth_path, np.ones((4, 4)))
+            args = ['run_simulation', '--truth-npy', str(truth_path), '--regions', '2',
+                    '--strategies', 'S6', '--target-position', '0', '1', '--budget', '25',
+                    '--output-dir', str(path)]
+            with patch('sys.argv', args), redirect_stdout(StringIO()):
+                main()
+            meta = json.loads((path / 'metadata.json').read_text())
+            self.assertEqual(meta['target_position'], [0, 1])
+            self.assertIsNone(meta['target_seed'])
+            with (path / 'summary.csv').open(newline='') as f:
+                row = next(csv.DictReader(f))
+            self.assertEqual(row['prior_type'], 'uniform_placeholder')
+            self.assertEqual(row['belief_is_operational'], 'False')
+            self.assertEqual(row['target_selection_mode'], 'explicit')
+
+    def test_cli_noninteger(self):
+        # Reject noninteger CLI coordinates before simulation.
+        from contextlib import redirect_stderr
+        from io import StringIO
+        with patch('sys.argv', ['run_simulation', '--target-position', '0.5', '1']),                 redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            main()
 
 
 if __name__ == '__main__':
