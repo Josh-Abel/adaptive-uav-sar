@@ -1,0 +1,262 @@
+# Game Plan 2 - Phase 6: Experimental design
+
+**Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
+**Date:** 2026-12-10  
+**Status:** Part 1 (Steps 6.1-6.5) approved; Step 6.6 design approved and strategy/tests authored, runtime validation pending; experimental execution pending.
+
+## 1. Research objective and scope
+
+Investigate whether sequential Bayesian belief updating improves single-UAV search when the initial target-location probability distribution is incorrect, under matched motion, sensing and budget assumptions. Examine the effects of corruption family and severity, target location, and restoration of missing probability support. Compare S1-S7 as specified in `search_strategies.md`.
+
+Phase 6 is a controlled exploratory study using deliberately selected targets on one synthetic reference map and fixed corruption seed. Its findings are conditional on these scenarios, not estimates of population-wide SAR performance. Randomly sampled targets, additional reference maps and corruption realizations, alternative sensor settings, terrain, multi-UAV and RL/HRL are subsequent research extensions.
+
+Distinguish the reference distribution p, corrupted prior q, actual stationary target x*, and operational belief b_t. Only S1 receives the correct prior for planning; no strategy receives the hidden target. Target-derived diagnostics are analysis-only.
+
+## 2. Step 6.1 - Corruption configurations (approved)
+
+Use the existing `gaussian_mixture_heatmap(size=100)` from `heatmap_corruption/spatial_displacement.py`: two truncated Gaussian hotspots, normalized to unit mass. Do not replace it with the older proposed three-component mixture. The source generator uses centers (x,y)=(0.35,0.38) and (0.66,0.62) in normalized coordinates, standard deviations 0.09 and 0.065, relative amplitudes 1 and 0.65, and sets raw values below 0.012 to zero before normalization.
+
+| ID | Family | Mode | Alpha | Additional settings |
+|---|---|---|---:|---|
+| C0 | None | N/A | 0 | Exact reference map (existing alpha=0 identity path or explicit identity) |
+| C1 | Spatial displacement | wrap | 0.10 | seed=43 |
+| C2 | Spatial displacement | wrap | 0.50 | seed=43 |
+| C3 | Incorrect confidence | Power scaling | 0.25 | Preserve positive support; confidence_include_zero_cells=False |
+| C4 | Incorrect confidence | Power scaling | 0.75 | Preserve positive support; confidence_include_zero_cells=False |
+| C5 | Incorrect relative weighting | max_tv | 0.50 | m=5, k=2, seed=43 |
+| C6 | Incorrect relative weighting | max_tv | 1.00 | m=5, k=2, seed=43 |
+
+Use one mode per family. Wrap avoids cropping; confidence tests overconfidence only; weighting uses the same 5x5 partition as the search and redistributes mass among its two highest positive-mass regions. At alpha=1, max_tv can eliminate support in a previously important region. Confidence uses exponent gamma=(1+alpha)/(1-alpha), giving 5/3 and 7 for C3/C4.
+
+Alpha is family-specific, not a common severity scale. Even within displacement, a fixed seed does not guarantee the same direction at different alpha values; record actual dx, dy, achieved alpha and divergence. Retain original corruption metadata. Generate and normalize each map once, before any flooring. Record map metrics from the actual generated arrays; earlier conversational numerical examples are not validated experiment outputs and must not be treated as authoritative. Verify identity for C0, nonnegative finite values, unit mass, mask compliance, and expected support effects in the pilot.
+
+## 3. Step 6.2 - Target selection (approved)
+
+Use the same simulator region partition for both maps. Define regional masses P_i=sum(p[x] for x in R_i) and Q_i=sum(q[x] for x in R_i). Independently classify positive-mass regions in each map: high = top 20%, low = bottom 20%, rounding group sizes up; remaining positive regions are medium. Zero-mass regions are separate. Use reachable regions for classification. Implement deterministic ordering for ties and document boundary handling; the exact tie convention is an implementation detail to verify.
+
+All eligible targets must be valid, reachable, have p[x]>0, and differ from the UAV starting cell. Select from the un-floored corrupted map. Coordinates are zero-based (row, column).
+
+| ID | Regional condition | Cell condition | Purpose |
+|---|---|---|---|
+| T1 | High in p and q | q[x]>0 | Correct guidance |
+| T2 | High in p; 0<Q_i<=0.5 P_i | q[x]>0 | Misleading guidance; at least 50% regional mass loss |
+| T3a | High in p; Q_i=0 | q[x]=0 | Entire region unsupported |
+| T3b | High in p; Q_i>0 | q[x]=0 | Unsupported cell within supported region |
+| T4 | Low positive in p and q | q[x]>0 | Unlikely target |
+| T5 | Low positive in p; high in q; Q_i>=2 P_i | q[x]>0 | Favorable corruption |
+
+These predicates may overlap (e.g. T1 and T2); retain all applicable labels without duplicating physical episodes. Do not assume all scenarios exist for every map. For unavailable scenarios, record the map, scenario and reason. Do not force a target or relax thresholds after inspecting strategy outcomes.
+
+For each eligible map-scenario pair, select up to three distinct cells at approximately the 10th, 50th and 90th percentiles of Euclidean distance from the start, preferring distinct regions when possible. Use deterministic tie-breaking, record actual distances and region IDs, and avoid duplicating a cell within the selection. Specify the exact percentile/tie/region-preference algorithm in implementation and test it. If fewer than three cells exist, retain available distinct cells and document the shortfall.
+
+Record candidate counts, eligibility labels, target coordinates, distance stratum, reference and corrupted cell and region probabilities, region classifications and rankings. Keep target coordinates fixed across all strategy, epsilon and sensor-seed comparisons. For matched severity experiments, evaluate the union of selected coordinates across all seven maps, recording each target's actual scenario memberships per map (including no matching label).
+
+## 4. Step 6.3 - Probability support (approved)
+
+Use epsilon values E0=0, E1=0.01, E2=0.05, E3=0.10. Reuse `apply_probability_floor` through existing state initialization. Apply once before search, never after Bayesian updates or twice in the runner. For normalized q and valid zero set Z, when Z is nonempty, allocate epsilon/|Z| to each zero cell and scale positive cells by (1-epsilon). Invalid cells stay zero. If Z is empty or epsilon=0, the map is unchanged. Keep cutoff tau=0 throughout Phase 6.
+
+| Scenario | E0 | E1 | E2 | E3 |
+|---|---|---|---|---|
+| T1 | Yes | Yes | Yes | Yes |
+| T2 | Yes | Yes | No | No |
+| T3a | Yes | Yes | Yes | Yes |
+| T3b | Yes | Yes | Yes | Yes |
+| T4 | Yes | Yes | No | No |
+| T5 | Yes | Yes | No | No |
+
+Only S5/S7 receive nonzero epsilon. S5 at E0 is equivalent to S3; S7 at E0 is equivalent to S2, subject to verification. A full sensitivity condition requires 11 unique strategy configurations before cross-map reuse (five un-floored policies and six nonzero floor variants); a partial condition requires seven. Record both requested epsilon and actual allocated mass, pre/post-floor zero counts, target-cell and regional probabilities, regional ranks and detection opportunities. Keep the same target, corruption and sensor seed across epsilon levels.
+
+Hypotheses: restored support may reduce coverage failures on excluded targets; diverting mass may reduce efficiency on correctly guided searches. Neither effect is assumed monotonic. Zero target belief cannot become positive through standard multiplicative Bayesian updating alone, but physical detection can still occur. Floor restoration does not guarantee a region is visited within budget.
+
+## 5. Step 6.4 - Experimental controls and repetitions (approved)
+
+| Parameter | Setting |
+|---|---|
+| Grid | 100x100, all cells valid and traversable |
+| Reference map | Existing two-hotspot truncated Gaussian mixture |
+| Regions | 5x5 (25 regions, 400 cells each) |
+| UAV / target | One each; target stationary |
+| Start | (50,50) |
+| Search budget | 20,000 cell-distance units, transit included |
+| Sensor | Single cell, P_D=0.8, no false positives |
+| Transit sensing and adaptive transit updates | Enabled |
+| Within-region sweep | Existing lawnmower |
+| Region decisions | After complete sweeps, except termination |
+| Revisits | No global cap; policy-specific restrictions retained |
+| Obstacles / cutoff | Disabled |
+| Corruption seed | 43 |
+| Pilot sensor seeds | 1000-1002 (3) |
+| Controlled sensor seeds | 1000-1029 (30) |
+| Extended sensor seeds | 1000-1099 (100 total, if needed) |
+
+Use the existing simulator movement, sensing, termination and Bayesian update rules. These explicit experiment settings override older proposed defaults (e.g. config's 10 regions per axis and early 14,962.5 budget). Under the current sensor, random draws occur only at the true target cell; matched seeds couple detection attempts by visit index, not by path step. Use fresh state and strategy instances per episode. Repetitions at a fixed target measure sensor variability, not target population variability.
+
+### 5.1 Strategies
+
+| Strategy | Prior | Policy | Updates | Floor |
+|---|---|---|---|---|
+| S1 | Correct p | Adaptive greedy | Yes | Off |
+| S2 | Corrupted q | Fixed ranked cycling | No | Off |
+| S3 | Corrupted q | Adaptive greedy | Yes | Off |
+| S4 | Uniform valid cells | Adaptive greedy | Yes | Off |
+| S5 | Corrupted q | Adaptive greedy | Yes | E0-E3 as applicable |
+| S6 | No spatial prior used for decisions | Conventional fixed boustrophedon region order, cycling | No | Off |
+| S7 | Corrupted q | Fixed ranked cycling | No | E0-E3 as applicable |
+
+S6 is implemented as a standalone strategy (runtime validation pending) but not yet wired into the trial runner. See the approved Step 6.6 implementation conventions in Section 9. S1 is a correct-prior reference, not a globally optimal upper bound.
+
+### 5.2 Experimental groups
+
+- A: scenario-based performance, using targets selected separately for each corruption map.
+- B: matched corruption severity, using the union of unique A target coordinates across C0-C6; recalculate scenario labels for each map.
+- C: support sensitivity, using matched target/map/seed with epsilon levels from Section 4; overlaps A and potentially B.
+
+For B targets without a scenario label, or with multiple labels that imply different epsilon grids, exact manifest expansion needs to be specified before implementation. A suggested convention is E0/E1 for unlabeled targets and union of applicable epsilon levels for overlapping labels; this is not an additional approved decision.
+
+### 5.3 Deduplication and execution
+
+Reuse only verified equivalent episodes: S5(E0)=S3, S7(E0)=S2, S3(C0)=S1, S1/S4/S6 across corruptions for identical targets and other effective inputs, and S5/S7 with no valid zero cells versus their un-floored equivalents. Also deduplicate identical requests across groups/labels. Verify equivalence with tests before enabling reuse; compare effective inputs, not just labels. Preserve requested labels and source episode IDs in the manifest; reused observations are not independent samples. Scenario-specific metadata must be joined from the requested condition, not blindly copied from the source episode.
+
+Support configurable parallel execution, deterministic outputs independent of worker order, and resumable runs. Preserve completed results and distinguish execution exceptions from simulated abnormal termination. Use stable episode identifiers and validate configuration/code compatibility before resuming. Pilot measures actual workload, runtime, memory, output size and available scenario counts; do not assume prior illustrative estimates are actual counts.
+
+### 5.4 Logging modes
+
+| Feature | Diagnostic | Batch |
+|---|---|---|
+| Scalar metrics, metadata, target observation statistics | Yes | Yes |
+| Region selection history, compact belief diagnostics | Yes | Yes |
+| Full belief snapshots and trajectory export | Yes | No |
+| Individual plots | Yes | No |
+| Animations | Optional | No |
+| Aggregate plots | Optional | Yes |
+
+Reproduce interesting individual episodes from recorded configuration and seeds. Avoid retaining full maps per sweep in batch mode. Full entropy logging is configurable.
+
+## 6. Step 6.5 - Evaluation metrics and output schemas (approved)
+
+### 6.1 Episode metrics
+
+Primary outcomes: success, success rate, cumulative detection rate versus traveled distance. Also record distance to detection (null on failure), actual distance traveled, budget, remaining budget and termination reason.
+
+Efficiency: transit/sweep distance, transit-to-total ratio (null if zero total), completed sweeps, interrupted region, unique regions completed, region revisits, immediate revisits, unique valid cells observed, coverage fraction, observation count and Bayesian update count. Reuse `SimulationResult.summary()` where possible.
+
+Recovery: target region ID, first selection distance, first physical entry distance (including transit and initial occupancy), first target-cell observation distance, number of target-cell observations, number of target-region selections, initial/final target-cell probability, initial/final target-region mass and rank, and their checkpoint histories. Separate region selection from physical entry and actual observation. Use null for events that never occur; zero is a legitimate event distance. Record pre-floor and operational post-floor metrics separately.
+
+Failure classes, mutually exclusive: success; abnormal termination (route failure, impossible observation, no progress); region coverage failure (never entered target region); cell coverage failure (entered region but never observed target cell); sensor failure (observed target cell but no successful detection). Abnormal termination takes precedence over ordinary failure categories. Report it separately rather than hiding it as budget exhaustion.
+
+### 6.2 Map information metrics
+
+Compute on normalized maps before flooring: TV = 0.5 sum |p-q|; Jensen-Shannon divergence = 0.5 KL(p||m)+0.5 KL(q||m), m=(p+q)/2; entropy H(p) and H(q), and change H(q)-H(p); valid zero-cell count; lost ground-truth support = sum p[x] where q[x]=0; Spearman correlation of regional masses with tied ranks; target-cell and target-region ratios q/p and Q/P. Use base-2 logs as a recommended convention consistent with the existing confidence code; define zero terms by continuity and undefined correlations/ratios as null. Record actual corruption metadata and applicable pre/post-floor diagnostics. Do not infer target validity from probability support.
+
+### 6.3 Belief and region histories
+
+At initialization, after every completed sweep, and termination, record observation count, distance, completed sweeps, target-cell belief, target-region mass and rank, optional entropy, and checkpoint type. Rank = 1 + number of regions with strictly greater mass, so ties share minimum rank. Record actual chosen region separately from its probability rank. Use cached regional masses and cell accessors, avoiding full-map normalization for ordinary diagnostics. Full entropy may require O(N) work. These logs must never be passed to the strategy.
+
+For each region selection record index, ID, selection distance, entry distance at planned sweep entry, end/interruption distance, completion flag, and mass at selection. Physical first entry into the target region is a separate trajectory-derived metric. Existing results do not expose all selection timestamps or compact belief checkpoints directly; extend instrumentation without changing policy behavior. Document S6 uniform placeholder belief diagnostics as non-operational; exclude S6 from belief-learning analyses.
+
+### 6.4 Statistical evaluation
+
+For n matched sensor repetitions at a fixed condition, success rate = number detected/n. Report 95% Wilson intervals for individual conditions (not pooled heterogeneous targets). Report successful-only mean and median detection distance alongside success rate, with null if no successes. Define budget-penalized distance d* = detection distance if successful, otherwise D_max. This penalty is not actual distance traveled. Report its mean and normalized cumulative detection AUC.
+
+Cumulative detection F(d) = (1/n) sum 1{success_i and detection_distance_i <= d}. All completed unsuccessful episodes stay in denominator; show abnormal terminations separately and distinguish incomplete execution from a simulated failure. Plot empirical step curves on [0,D_max]. Normalized AUC = integral F(d) dd / D_max = 1 - mean(d*)/D_max. These two summaries contain equivalent information. Do not silently replace unsuccessful detection distances with budget in raw records.
+
+Primary paired contrasts:
+
+| Contrast | Question |
+|---|---|
+| S3 vs S2 | Adaptive updating and selection versus fixed corrupted-prior search |
+| S3 vs S1 | Recovery relative to correct-prior reference |
+| S3 vs S4 | Misleading prior versus uniform prior |
+| S5 vs S3 | Support restoration with adaptive selection |
+| S7 vs S2 | Support restoration without updates |
+| S5 vs S7 | Adaptive versus fixed given same floored prior |
+| S3 vs S6 | Adaptive probabilistic versus conventional coverage |
+
+Report paired differences in success and penalized distance with paired bootstrap 95% intervals. At a fixed target, resample matched sensor seeds together across strategies. Across targets, preserve target and seed grouping and shared-seed dependencies; do not treat reused episodes or overlapping labels as independent. Define the exact aggregation weighting, bootstrap seed/count and resampling procedure before analysis; for fixed selected targets, intervals should be interpreted conditionally, not as inference about a random target population. Focus on effect sizes and uncertainty rather than formal hypothesis testing. Any extension to 100 seeds should be documented and distinguished from the initial 30-seed analysis.
+
+### 6.5 Output layout
+
+```text
+results/experiments/experiment_001/
+  experiment_config.json
+  manifest.csv
+  episode_results.csv
+  skipped_scenarios.csv
+  scenarios/C0/ ... C6/
+  histories/region_history.csv
+  histories/belief_diagnostics.csv
+  diagnostics/
+  aggregated/scenario_summary.csv
+  aggregated/strategy_comparisons.csv
+  aggregated/epsilon_summary.csv
+  aggregated/corruption_summary.csv
+  plots/
+  execution.log
+```
+
+Save shared reference/corrupted maps once per scenario (or a shared reference plus references to it); include masks, target selection metadata and corruption diagnostics. Configuration records experiment ID, protocol, Git commit (and dirty status if available), Python/package versions, seeds and logging options.
+
+| File | Grain / fields |
+|---|---|
+| manifest.csv | Requested episode/group/label: episode_id, experiment_group, corruption_id, target_scenario, target_id, strategy, epsilon, sensor_seed, execution_status, source_episode_id, reused_result |
+| episode_results.csv | One row per physically executed episode: episode_id, strategy, corruption_id, alpha, mode, tv_distance, target_row/col, target_region_id, epsilon, P_D, budget, sensor_seed, success, termination_reason, failure_class, distance_traveled, distance_to_detection, coverage_fraction, region_revisits, first_target_cell_observation_distance, target_cell_observation_count, initial/final_target_probability, runtime_seconds, plus all metrics in 6.1 |
+| belief_diagnostics.csv | episode_id, completed_sweeps, distance_traveled, observation_count, target_cell_probability, target_region_probability, target_region_rank, belief_entropy, checkpoint_type |
+| region_history.csv | episode_id, selection_index, region_id, distance_at_selection, distance_at_entry, distance_at_end, sweep_completed, region_probability_at_selection |
+| skipped_scenarios.csv | corruption_id, target_scenario, candidate count, reason, selection shortfall where applicable |
+| aggregated/*.csv | Grouping keys, unique target/seed/episode counts, success rates, intervals, distance summaries, effect sizes and applicable map/support metrics |
+
+Join manifest labels to source episode results when aggregating; use requested scenario metadata and actual operational prior metrics appropriately. Keep absent values null (empty CSV fields with documented interpretation), not zero. Retain full histories only in diagnostic mode. Final field types, serialization details and resume transaction mechanism are implementation work.
+
+### 6.6 Planned plots
+
+1. Strategy success rates with uncertainty intervals.
+2. Cumulative detection versus distance.
+3. Performance heatmaps across strategy, corruption and target scenario.
+4. Epsilon sensitivity (S5/S7 versus S3/S2).
+5. Failure classification breakdown.
+6. Belief recovery (target-cell/region probabilities and ranks over sweeps or distance); indicate termination and avoid implying post-detection belief trajectories.
+7. Corruption metrics versus performance (TV, lost support, etc.); descriptive only given few fixed maps.
+8. Search effort allocation (transit versus sweep).
+
+## 7. Implementation and execution roadmap
+
+| Step | Work | Status |
+|---|---|---|
+| 6.1 | Corruption modes and alphas | Approved |
+| 6.2 | Target placement and criteria | Approved |
+| 6.3 | Probability support | Approved |
+| 6.4 | Controls and repetitions | Approved |
+| 6.5 | Metrics and schemas | Approved |
+| 6.6 | Implement S6 conventional coverage and tests | Authored; runtime validation pending |
+| 6.7 | Extend trial runner for explicit targets, S6, reusable map preparation and required diagnostics | Pending |
+| 6.8 | Implement deterministic target selection and map metrics | Pending |
+| 6.9 | Generate experiment configuration matrix, manifest and verified deduplication | Pending |
+| 6.10 | Batch runner, parallel/resume support, exports and unit tests | Pending |
+| 6.11 | Pilot experiments and runtime/storage verification | Pending |
+| 6.12 | Execute controlled suite | Pending |
+| 6.13 | Aggregate and plot | Pending |
+| 6.14 | Analyze and document findings | Pending |
+
+Proposed package location: `adaptive_uav_sar/experiments/` with configuration, corruption configuration, target selection, map metrics, experiment runner and aggregation modules, plus `adaptive_uav_sar/run_experiments.py` CLI. Exact module boundaries remain implementation choices. Reuse core simulator and existing corruption/support functions; avoid duplicating mathematics. Add unittest coverage for S6 ordering, explicit targets, scenario predicates, deterministic selection, missing scenarios, epsilon equivalences, shared seeds, metric correctness, null handling, duplicate reuse, resume and parallel consistency. Verify compact diagnostics do not change mission behavior. Run full regression in the renamed repository and record results before scaling.
+
+## 8. Decision provenance and limitations
+
+All ten decisions in 6.1, twelve in 6.2, ten in 6.3, thirteen in 6.4 and sixteen in 6.5 were explicitly approved in the Phase 6 design conversation (61 approvals total). This document consolidates those decisions. Clarifications marked as suggested or implementation details are not separately approved: exact percentile/tie handling, epsilon expansion for unlabeled/multiply labeled B targets, statistical aggregation/bootstrap implementation, and output/resume mechanics. The original Part 1 design produced no source code or simulations; Step 6.6 source and tests have since been authored (see Section 9). Recompute map and candidate statistics in the pilot; no earlier conversational numerical values are relied on as verified results.
+
+Related sources: `search_strategies.md`, `simulation_assumptions.md`, `heatmap_corruption.md`, `detection_model_and_probability_support.md`, `closed_loop_simulator.md`, `implementation_progress.md`, `validation_report.md`, and current Python implementations of the runner, configuration, results, corruption and support functions. Current source interfaces take precedence over obsolete architecture proposals; the explicit experiment settings above take precedence over older defaults.
+
+
+## 9. Step 6.6 approved implementation conventions (2026-12-10)
+
+Six additional decisions were explicitly approved after the 61 Part 1 decisions:
+
+- Start at the top-left region (or first accessible region in the canonical sequence); traverse horizontal region rows in alternating directions. The UAV start and within-region sweep remain common across strategies.
+- Repeat the identical sequence after every complete cycle; transit back to the first region is charged normally.
+- Supply a uniform internal placeholder over all target-valid cells, including unreachable target-valid cells. Construct it in the runner in Step 6.7 with no probability floor. Never use it to select regions.
+- Retain numeric placeholder diagnostics for compatibility, label them non-operational, and exclude S6 from belief-learning analyses. Include S6 in detection, distance, coverage and efficiency comparisons.
+- Filter inaccessible regions once at reset, preserving order and retaining partially accessible regions. Probability support is not accessibility.
+- Implement `ConventionalCoverageStrategy` directly under `BaseStrategy` without a new fixed-cycle abstraction. Use completed sweeps modulo the accessible order length.
+
+The fixed start orientation introduces a geometric search preference and the common region entry/sweep mechanics do not guarantee the globally shortest coverage path. This baseline remains a region-based conventional coverage control.
+
+Step 6.6 authored `conventional_coverage.py` and 30 tests in `test_conventional_coverage.py`. Syntax checks passed; runtime tests are pending because the supplied source set lacks movement and other dependencies. Runner integration, metadata fields and actual placeholder construction belong to 6.7. Cross-corruption reuse requires verified equivalence in 6.9. No experimental results are claimed.

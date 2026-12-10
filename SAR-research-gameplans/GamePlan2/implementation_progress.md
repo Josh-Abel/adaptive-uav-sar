@@ -1,9 +1,14 @@
 # SAR closed-loop simulator: implementation checkpoint
 
-**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 complete; Phase 5 validation reviewed and recommended for closure
-**Checkpoint:** 2026-12-10. Step 16 complete: all 365 tests passed in the actual local repository (3.787s, zero failures/errors). Step 17 implementation and available validation complete; 29 runner tests passed in 7.140s in reconstructed package. Full local regression confirmed: 381 tests passed in 7.404s (zero failures/errors), as recorded in `regression_step17_6.txt`. No production changes in Step 17.6.
+**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 complete; Phase 5 validation reviewed; Phase 6 Part 1 approved, Part 2 in progress
+**Checkpoint:** 2026-12-10. Step 16 complete: all 365 tests passed in the actual local repository (3.787s, zero failures/errors). Step 17 implementation and available validation complete; 29 runner tests passed in 7.140s in reconstructed package. Full local regression confirmed: 381 tests passed in 7.404s (zero failures/errors), as recorded in `regression_step17_6.txt`. No production changes in Step 17.6. Phase 6 Steps 6.1-6.5 approved (61 decisions); Step 6.6 strategy and 30 tests authored; syntax checks passed, runtime validation blocked by missing dependencies. Step 6.7 next after local validation. No verified Phase 6 experimental results yet.
 
 This is a handoff for a fresh chat. The actual Python files are authoritative for implemented interfaces; this document supersedes older proposals in `closed_loop_simulator.md` when they conflict. Proposed decisions are distinguished from implemented behavior. Do not assume the local repository is identical to the attached files.
+
+
+## Current handoff (Phase 6 Part 2)
+
+The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the renamed-repository regression remains unverified in the supplied evidence.
 
 ## 1. Research objective and agreed design
 
@@ -166,7 +171,7 @@ Python for/else in demos: else runs if loop exhausts normally without break, inc
 ### search_strategies/adaptive_greedy.py
 
 - `AdaptiveGreedyStrategy(BaseStrategy)`: updates_belief=True; inherited no-op reset. `select_region(view)` returns minimum shared ranking key over accessible regions only. O(K) decision, O(1) persistent policy state. All accessible regions considered, including last completed; no revisit cap, threshold or travel-cost objective. S1/S3/S4/S5 use the same policy with different initial beliefs. The strategy itself never performs Bayesian updates.
-- S6 conventional coverage and optional threshold/RL policies are not implemented. The baseline comparison can begin with S2/S3. Simulator orchestration is now implemented (section 6).
+- At the Phase 4 checkpoint, S6 conventional coverage and optional threshold/RL policies were not implemented (S6 strategy subsequently authored in Step 6.6; see Section 13). The baseline comparison can begin with S2/S3. Simulator orchestration is now implemented (section 6).
 
 ## 6. Part 4 implemented interfaces (verified against generated source)
 
@@ -504,4 +509,113 @@ Phase 4 implementation and its recorded local regression are complete. The Phase
 
 Recommendation: close Phase 5 without additional production code or duplicate tests and proceed to Phase 6 synthetic pilot experiments, subject to researcher acceptance. The regression log is from the earlier `my_experiments` package layout; a clean regression under the current `adaptive_uav_sar` layout has not been independently verified in this review. Keep the regression log as evidence and rerun after package migration or code changes.
 
-Phase 6 priorities: matched multi-seed trials, batch execution and aggregation, severity and support-floor comparisons, and uncertainty estimates. Start with S1/S2/S3; S6 remains unimplemented and is deferred until needed. Single-trial sanity results are not evidence of general policy superiority.
+Phase 6 priorities: matched multi-seed trials, batch execution and aggregation, severity and support-floor comparisons, and uncertainty estimates. Start with S1/S2/S3; S6 was unimplemented at the Phase 5 closeout; see Section 13 for subsequent work. Single-trial sanity results are not evidence of general policy superiority.
+
+
+## 12. Phase 6 Part 1 - experimental design closeout (2026-12-10)
+
+**Status at Part 1 closeout:** Steps 6.1-6.5 approved, 61/61 decisions. Step 6.6 was next at that checkpoint; see Section 13 for implementation status. The authoritative protocol is [experimental_design.md](experimental_design.md); this checkpoint summarizes it rather than replacing it.
+
+| Step | Approved design | Status |
+|---|---|---|
+| 6.1 | Seven corruption maps, one mode per family | Complete (10 decisions) |
+| 6.2 | Six target scenarios, deterministic selection, matched coordinates | Complete (12 decisions) |
+| 6.3 | Epsilon sensitivity and support controls | Complete (10 decisions) |
+| 6.4 | Fixed controls, matched seeds, repetitions and execution groups | Complete (13 decisions) |
+| 6.5 | Metrics, uncertainty, output schemas and plots | Complete (16 decisions) |
+
+### 12.1 Approved experimental configuration
+
+- Existing two-hotspot truncated Gaussian mixture, 100x100, all cells valid/traversable, 5x5 search regions, start (50,50), stationary target, single UAV, budget 20,000 cell units including transit, single-cell sensor P_D=.8, transit sensing and adaptive transit updates enabled, existing lawnmower sweeps, decisions after complete sweeps, no global revisit cap. No obstacles or probability cutoff in initial suite.
+- C0 identity; C1/C2 spatial displacement wrap alpha .10/.50; C3/C4 confidence power scaling alpha .25/.75 (overconfidence only, no support expansion); C5/C6 relative weighting max_tv alpha .50/1.00, m=5, k=2. Corruption seed 43. Record actual corruption metadata; alpha is not comparable across families. Recompute map statistics and candidate counts from source; do not rely on previous conversational numbers.
+- Positive regional masses classified independently per map: top/bottom 20% rounded up, zeros separate. Eligible targets valid, reachable, positive reference cell mass, not start. T1 high/high with positive corrupted cell; T2 high reference, positive corrupted cell, regional mass reduced at least 50%; T3a high reference, entire corrupted region zero; T3b high reference, corrupted region positive but target cell zero; T4 low positive/low positive with positive corrupted cell; T5 low reference/high corrupted, at least doubled regional mass, positive corrupted cell. Select up to three distinct cells around distance percentiles 10/50/90, preferring distinct regions. Select before flooring. Record unavailable scenarios and all overlapping labels.
+- E0/E1/E2/E3 = 0/.01/.05/.10; full sensitivity for T1/T3a/T3b, E0/E1 for T2/T4/T5. Only S5/S7 get nonzero floor; existing state applies it once. Verify S5(E0)=S3 and S7(E0)=S2 before reuse. Cutoff tau=0. Keep identical target, map and seeds across epsilon levels.
+- A: scenario-based performance; B: union of unique A target coordinates across all seven maps, reclassifying targets; C: support sensitivity. Match sensor seeds across strategies/maps/epsilon for each target; pilot 1000-1002, controlled 1000-1029, extension 1000-1099 if needed. Sensor draws only at true target observations; matching couples visit-index outcomes. Deduplicate only verified equivalent effective inputs; preserve requested labels/source episode IDs and avoid treating reused episodes as independent. Configurable parallel and resumable execution. Diagnostic versus lightweight batch logging.
+
+### 12.2 Metrics and output contracts
+
+Primary: success rate and empirical cumulative detection versus distance (all trials in denominator). Report successful-only mean/median detection distance, explicit budget-penalized distance and normalized detection AUC = 1 - mean penalized distance / budget. Individual fixed-condition rates: 95% Wilson intervals; paired strategy effects and grouped paired bootstrap intervals, conditional on selected targets. Preserve shared-seed dependencies and report exploratory scope. Abnormal simulated termination is distinct from budget exhaustion and execution errors; classify remaining failures as region never entered, cell never observed, or sensor failure after observation.
+
+Retain existing scalar efficiency metrics; add target-region selection/physical entry/target-cell observation distances and counts, pre/post-floor cell and regional mass/rank, allocated support mass. Compact belief checkpoints at initial, completed sweep and final; rank = 1 + number of strictly higher regional masses, ties share minimum rank. Entropy logging configurable. Map diagnostics: TV, Jensen-Shannon divergence, entropy/change, zero-support counts, lost reference support, cell/region ratios and Spearman regional rank correlation. Undefined metrics/null distances stay null, not zero. Analysis-only target-derived diagnostics must never enter policy inputs.
+
+Outputs under `results/experiments/<experiment_id>/`: experiment_config.json, manifest.csv (requested labels/status/source IDs), episode_results.csv (one row per physical execution), skipped_scenarios.csv, shared scenario maps and metadata, histories/region_history.csv, histories/belief_diagnostics.csv, diagnostics/, aggregated/{scenario_summary,strategy_comparisons,epsilon_summary,corruption_summary}.csv, plots/, execution.log. Preserve provenance including Git revision, configuration, seeds and versions. Eight plot categories: success with intervals, cumulative detection, performance heatmaps, epsilon sensitivity, failure breakdown, belief recovery, corruption versus performance, transit/sweep effort. See protocol for schemas and statistical safeguards.
+
+### 12.3 Remaining roadmap
+
+| Step | Task | Status |
+|---|---|---|
+| 6.6 | Implement S6 conventional coverage and tests | Authored; runtime validation pending |
+| 6.7 | Extend runner for explicit targets, S6, reusable map preparation and required diagnostics | Next after 6.6 validation |
+| 6.8 | Deterministic target selection and map metrics | Pending |
+| 6.9 | Configuration matrix, manifest and verified deduplication | Pending |
+| 6.10 | Batch runner, parallel/resume, exports and tests | Pending |
+| 6.11 | Pilot and runtime/storage verification | Pending |
+| 6.12 | Execute controlled suite | Pending |
+| 6.13 | Aggregate and plot | Pending |
+| 6.14 | Analyze and document findings | Pending |
+
+Suggested experiment package `adaptive_uav_sar/experiments/` and CLI `adaptive_uav_sar/run_experiments.py`; exact module boundaries not fixed. S6 must follow fixed row-wise boustrophedon region order, filter inaccessible regions, cycle after a complete pass, never update belief or use probability to select regions, and use existing simulator transit/sweep/sensor mechanics. Its uniform target-valid placeholder prior and non-operational diagnostic interpretation are approved in Step 6.6; runner integration remains pending. Inspect current BaseStrategy/StrategyView and fixed policy first. Test order, cycling, accessibility, reset, independence from belief and repeated calls at the same completed-sweep count. Preserve existing tests. Runner currently supports S1/S2/S3/S4/S5/S7 and randomly samples target; explicit target and S6 integration belong to 6.7. Some compact diagnostics require simulator instrumentation, not just summary postprocessing. Verify that logging does not change missions.
+
+Open implementation details: deterministic percentile and rank-boundary ties, distinct-region preference, overlapping labels and unlabeled B-target epsilon expansion (protocol suggests union for overlaps and E0/E1 for unlabeled, not approved), aggregation weighting/bootstrap implementation, serialization and atomic resume mechanics. Resolve at relevant steps before coding; do not change approved research design silently.
+
+### 12.4 New chat attachment priority (20-file limit)
+
+For Part 2 starting at 6.6, attach latest local copies (paths relative to repository root):
+
+1. SAR-research-gameplans/GamePlan2/implementation_progress.md
+2. SAR-research-gameplans/GamePlan2/experimental_design.md
+3. SAR-research-gameplans/GamePlan2/search_strategies.md
+4. adaptive_uav_sar/search_strategies/base_strategy.py
+5. adaptive_uav_sar/search_strategies/fixed_rank.py
+6. adaptive_uav_sar/search_strategies/adaptive_greedy.py
+7. adaptive_uav_sar/search_strategies/region_ranking.py
+8. adaptive_uav_sar/simulation/region_sweep.py
+9. adaptive_uav_sar/simulation/simulator.py
+10. adaptive_uav_sar/simulation/state.py
+11. adaptive_uav_sar/simulation/config.py
+12. adaptive_uav_sar/simulation/results.py
+13. adaptive_uav_sar/run_simulation.py
+14. adaptive_uav_sar/simulation/probability_support.py
+15. adaptive_uav_sar/heatmap_corruption/spatial_displacement.py
+16. adaptive_uav_sar/heatmap_corruption/incorrect_confidence.py
+17. adaptive_uav_sar/heatmap_corruption/incorrect_relative_weighting.py
+18. unittests/test_base_strategy.py
+19. unittests/test_fixed_rank.py
+20. unittests/test_run_simulation.py
+
+Verify filenames against actual repository tree. This is a prioritized reading set, not a complete runnable package. Missing runtime dependencies include movement, pathfinding, observation, detection_model, belief integration and possibly other modules; request actual sources as needed or use the complete local repository for regression. Do not replace missing modules with stubs or overwrite omitted tests. For full integration testing, obtain current test_simulator.py and other affected tests when needed. If supported, a source/test archive can supplement or replace individual attachments. Preserve historical regression evidence; no new regression is claimed. Use readable comments, brief explanations, standard-library unittest with comments per test, downloadable changed files and commands from the standalone repository root. Work one step at a time, verify locally, update checkpoint before further chat handoffs.
+
+
+## 13. Phase 6 Part 2 - Step 6.6 conventional coverage (2026-12-10)
+
+**Status:** Six design decisions approved; implementation and tests authored, pending runtime and local regression verification. No changes to existing production Python modules.
+
+### 13.1 Approved decisions
+
+1. Start at the top-left region, or the first accessible region in fixed horizontal boustrophedon order; do not rotate for UAV start.
+2. Repeat the same order after every complete accessible-region cycle.
+3. Use a uniform placeholder over target-valid cells (not only reachable cells), constructed by the trial runner in 6.7. No floor.
+4. Retain numeric placeholder diagnostics but mark them non-operational and exclude S6 from belief-learning analyses. Include S6 normally in physical search comparisons.
+5. Filter inaccessible regions at reset; preserve relative order and include partially accessible or zero-probability regions if physically accessible.
+6. Inherit directly from BaseStrategy; no new fixed-cycle abstraction or refactor of S2/S7.
+
+### 13.2 Implementation
+
+- New `adaptive_uav_sar/search_strategies/conventional_coverage.py`: `ConventionalCoverageStrategy`, immutable `coverage_order` tuple, `updates_belief=False`, `reset(initial_view)` and `select_region(view)`. Validate square region count and canonical row-major ID set; simulator adapter already validates canonical geometry. Construct order with alternating horizontal rows, filter by accessible IDs, select using `completed_sweeps % len(coverage_order)`. No independent counter, probability ranking, target access or movement implementation. O(N) initialization for N regions, O(1) selection, O(K) retained schedule for K accessible regions. Existing simulator remains unchanged, including no-progress guard.
+- New `unittests/test_conventional_coverage.py`: 23 strategy tests and 7 direct simulator integration tests (30 test methods). Cover geometric order, cycles, reset, accessibility, probability independence, unchanged belief, detection, transit, budget termination, obstacles and no-progress behavior.
+- `experimental_design.md` updated with the six approved details. Runner still rejects S6 intentionally until 6.7; existing rejection test remains valid. Uniform placeholder generation, explicit targets, provenance/diagnostics and runner tests are deferred to 6.7.
+
+### 13.3 Validation and next action
+
+- Both new Python files passed `python -m py_compile` under Python 3.13.5.
+- Actual unittest discovery attempted in a reconstructed package containing supplied sources. It failed at import with `ModuleNotFoundError: No module named 'adaptive_uav_sar.simulation.movement'`. No S6 test method ran. Other missing runtime sources include pathfinding, detection_model, observation and belief_integration; additional imports may be needed. No stubs used.
+- Last recorded full regression: 381 passing tests before repository migration; current standalone regression unverified. If the current baseline remains 381, adding 30 tests should yield 411 test methods in a full run; this is a conditional expectation, not a result.
+- From repository root, after installing files and activating Python >=3.10 environment:
+
+```bash
+python -m adaptive_uav_sar.search_strategies.conventional_coverage
+python -m unittest discover -s unittests -p 'test_conventional_coverage.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v
+```
+
+Verify runtime results before closing 6.6. Then discuss 6.7 design details; do not enable cross-corruption episode reuse before 6.9 equivalence tests. A source/test archive of the current standalone package would enable independent runtime validation.
