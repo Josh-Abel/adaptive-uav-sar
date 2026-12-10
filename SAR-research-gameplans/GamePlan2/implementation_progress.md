@@ -1,7 +1,7 @@
 # SAR closed-loop simulator: implementation checkpoint
 
-**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 (Parts 1-5 and Steps 15-17 implemented; full local regression pending)
-**Checkpoint:** 2026-12-09. Step 16 complete: all 365 tests passed in the actual local repository (3.787s, zero failures/errors). Step 17 implementation and available validation complete; 29 runner tests passed in 7.140s in reconstructed package. Full local regression (expected 381 tests) pending. No production changes in Step 17.6.
+**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 complete; Phase 5 validation reviewed and recommended for closure
+**Checkpoint:** 2026-12-10. Step 16 complete: all 365 tests passed in the actual local repository (3.787s, zero failures/errors). Step 17 implementation and available validation complete; 29 runner tests passed in 7.140s in reconstructed package. Full local regression confirmed: 381 tests passed in 7.404s (zero failures/errors), as recorded in `regression_step17_6.txt`. No production changes in Step 17.6.
 
 This is a handoff for a fresh chat. The actual Python files are authoritative for implemented interfaces; this document supersedes older proposals in `closed_loop_simulator.md` when they conflict. Proposed decisions are distinguished from implemented behavior. Do not assume the local repository is identical to the attached files.
 
@@ -46,7 +46,7 @@ Root: `SAREnv/my_experiments/`. Use Python >=3.10, NumPy, standard-library unitt
 | 14.5 | simulation/simulator.py, results.py, movement.py and integration tests | Implemented; 117 available tests passed |
 | 15 | plots/plot_simulation.py; unittests/test_plot_simulation.py | Implemented (15.1-15.5); 46 visualization tests passed |
 | 16 | unittests/test_simulator.py; unittests/test_plot_simulation.py | Complete (16.1-16.6); 50 simulator and 47 visualization tests; 365 full local tests passed |
-| 17 | initial sanity-check experiment | 17.1-17.5 complete; 17.6 available validation complete, full local regression pending |
+| 17 | initial sanity-check experiment | 17.1-17.5 complete; 17.6 complete; 381 local tests passed |
 
 Phase 3 existing files: `simulation/detection_model.py`, `simulation/probability_support.py`, sequential Bayesian updating and lazy normalization code, their tests and `benchmarks/` benchmark. The detection and probability support APIs were inspected and reused in Part 2; see section 4. Reuse existing functionality, not duplicate it. Heatmap corruption code lives in `heatmap_corruption/`.
 
@@ -299,7 +299,7 @@ Latest reconstructed-package regression comprises 27 movement, 32 region sweep, 
 
 Saved `step_14_5/test_log.txt`: Ran 117 tests in 0.067s, OK. Previous response also reported simulator demo success. Full local regression was not verified at that milestone (now verified in Step 16). If the previous expected local total of 294 was accurate, the updated simulator suite adds 17 tests (27 to 44) and region sweep adds one (32 to 33), giving an estimated 312 tests; verify locally rather than treating this as a confirmed count. Movement count unchanged. Historical milestone totals overlap.
 
-## 9. Part 6: validation and visualization (Steps 15-17 implemented; full local regression pending)
+## 9. Part 6: validation and visualization (Steps 15-17 implemented and locally validated)
 
 ### Step 15: plots/plot_simulation.py (implemented)
 
@@ -428,7 +428,7 @@ python -m unittest discover -s my_experiments/unittests -p 'test_*.py' -v 2>&1 |
 
 ### Step 17: initial sanity-check experiments and runner integration
 
-17.1-17.5 completed. Step 17.6 available validation completed; full local regression pending. Latest runner and tests are the Step 17.5 versions; no Python changes in 17.6.
+17.1-17.5 completed. Step 17.6 completed; full local regression passed. Latest runner and tests are the Step 17.5 versions; no Python changes in 17.6.
 
 - 17.1: reproduced historical S2/S3 experiment, target (55,67), target region 13, zero initial target and region probability; S2 detected, S3 exhausted budget without observing target.
 - 17.2: added S1/S5/S7, epsilon=.01, alpha=0 and .1 controls alongside .5. These are controlled single trials, not statistical conclusions. S1/S3 coincide at alpha=0; positive target support at .1; zero target support at .5. Flooring increased S3 coverage from 66.90% to 85.42% at .5 but neither detected.
@@ -438,7 +438,7 @@ python -m unittest discover -s my_experiments/unittests -p 'test_*.py' -v 2>&1 |
 
 #### Step 17.6 actual validation (2026-12-09)
 
-Reconstructed package from all 20 production modules (latest runner from 17.5) and latest runner test file. `MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v`: 29 tests, 7.140s, OK. Only runner tests available; not full repository regression. Expected local count 381 = 365 + 7 + 9. User must run and share full local log.
+Reconstructed package from all 20 production modules (latest runner from 17.5) and latest runner test file. `MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v`: 29 tests, 7.140s, OK. Only runner tests available; not full repository regression. Expected local count 381 = 365 + 7 + 9. Subsequent local log confirms the expected 381 tests passed in 7.404s, OK.
 
 All three obstacle-free CLI runs reproduced Step 17.2 CSVs byte-for-byte. Shared configuration: 100x100 Gaussian mixture, 5x5 regions, budget 20000, P_D=.8, wrap spatial displacement, seeds 42/43/44, epsilon=.01, target (55,67). Distances (D=detected, B=budget exhausted):
 
@@ -463,7 +463,7 @@ Obstacle scenario rerun with same settings at alpha=.5, all six strategies, targ
 
 Additional deliberate unreachable-target API control: 8x8, point-mass truth at (2,6), invalid (0,0), blocked column 4, start (4,2), 2x2 regions, budget 100, P_D=.8, alpha=0, sensor seed 44, default target/corruption seeds 42/43 and epsilon=.01. All six strategies exhausted budget at 100 with 101 observations each. Ground truth and corrupted prior unreachable mass both 1.0. Assertions passed: no detection, all trajectory and observation cells reachable, invalid probabilities zero in initial/final beliefs, budget respected, positive final target probability for all. S1/S3 target probability remained 1; S5 changed .99 to .9948975972. This is an intentional edge-case check, not an estimate of performance.
 
-Total 27 fresh strategy episodes across five scenarios in 17.6, plus test episodes. No new production code or tests modified. Full local validation remains outstanding. Run from SAREnv: `python -m unittest discover -s unittests -p "test_*.py" -v 2>&1 | tee regression_step17_6.txt`.
+Total 27 fresh strategy episodes across five scenarios in 17.6, plus test episodes. No new production code or tests modified. Full local validation subsequently passed (381 tests, 7.404s, OK). Run from SAREnv: `python -m unittest discover -s unittests -p "test_*.py" -v 2>&1 | tee regression_step17_6.txt`.
 
 #### Remaining research questions and limitations
 
@@ -494,6 +494,14 @@ Historical attachment list for Step 17 (adapt for next task) (paths relative to 
 19. search_strategies/fixed_rank.py
 20. search_strategies/adaptive_greedy.py
 
-The cap prevents including every production dependency plus the checkpoint. Paste the complete current `search_strategies/region_ranking.py` in the initial message (small shared dependency); without it the reconstructed package cannot run. Also paste the current `unittests/test_run_simulation.py` before runner edits, and `unittests/test_plot_simulation.py` (47 tests) if modifying visualization. The latest `unittests/test_simulator.py` (50 tests) is optional for runner-only work; preserve it locally. If archive attachments are supported, an archive of the actual source/tests can avoid this tradeoff, but do not assume support. Inspect corruption imports for additional dependencies; never stub missing code or claim a full regression from an incomplete package. Run the full expected 381-test regression locally and share the actual output before declaring Phase 4 fully validated. Do not overwrite omitted tests.
+The cap prevents including every production dependency plus the checkpoint. Paste the complete current `search_strategies/region_ranking.py` in the initial message (small shared dependency); without it the reconstructed package cannot run. Also paste the current `unittests/test_run_simulation.py` before runner edits, and `unittests/test_plot_simulation.py` (47 tests) if modifying visualization. The latest `unittests/test_simulator.py` (50 tests) is optional for runner-only work; preserve it locally. If archive attachments are supported, an archive of the actual source/tests can avoid this tradeoff, but do not assume support. Inspect corruption imports for additional dependencies; never stub missing code or claim a full regression from an incomplete package. The full 381-test local regression has passed; rerun after subsequent code changes. Do not overwrite omitted tests.
 
-Use readable comments especially math, minimal redundancy, brief explanations, type hints, standard-library unittest with a brief comment in each test explaining what it tests, downloadable Python files and commands runnable from SAREnv. Inspect actual files before implementation. Reuse working functionality and preserve architecture. Discuss unresolved research decisions before silently choosing defaults. Report actual execution and limitations, proposed decisions and qualitative context health; exact live context utilization is unavailable. Update checkpoint after finishing Step 17 and Part 6.
+Use readable comments especially math, minimal redundancy, brief explanations, type hints, standard-library unittest with a brief comment in each test explaining what it tests, downloadable Python files and commands runnable from SAREnv. Inspect actual files before implementation. Reuse working functionality and preserve architecture. Discuss unresolved research decisions before silently choosing defaults. Report actual execution and limitations, proposed decisions and qualitative context health; exact live context utilization is unavailable. Update checkpoint after subsequent research milestones.
+
+## 11. Phase 5 validation closeout (2026-12-10)
+
+Phase 4 implementation and its recorded local regression are complete. The Phase 5 review found substantial overlap with Steps 14-17: physical mission consistency, explicit Bayesian replay, strategy information boundaries, matched trials, seed reproducibility, obstacle handling and controlled sanity checks. See [validation_report.md](validation_report.md) for the evidence and remaining limitations.
+
+Recommendation: close Phase 5 without additional production code or duplicate tests and proceed to Phase 6 synthetic pilot experiments, subject to researcher acceptance. The regression log is from the earlier `my_experiments` package layout; a clean regression under the current `adaptive_uav_sar` layout has not been independently verified in this review. Keep the regression log as evidence and rerun after package migration or code changes.
+
+Phase 6 priorities: matched multi-seed trials, batch execution and aggregation, severity and support-floor comparisons, and uncertainty estimates. Start with S1/S2/S3; S6 remains unimplemented and is deferred until needed. Single-trial sanity results are not evidence of general policy superiority.

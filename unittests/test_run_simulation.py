@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import numpy as np
 
-from my_experiments.run_simulation import (run_trial, summary_rows, save_trial,
+from adaptive_uav_sar.run_simulation import (run_trial, summary_rows, save_trial,
                                            save_trial_plots, main)
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.detection_model import DetectionModel
-from my_experiments.simulation.probability_support import apply_probability_floor
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.detection_model import DetectionModel
+from adaptive_uav_sar.simulation.probability_support import apply_probability_floor
 
 
 class TestRunSimulation(unittest.TestCase):
@@ -45,8 +45,8 @@ class TestRunSimulation(unittest.TestCase):
 
     def test_corruption_once(self):
         # Corruption is generated once, not separately per policy.
-        from my_experiments.run_simulation import spatial_displacement
-        with patch('my_experiments.run_simulation.spatial_displacement', wraps=spatial_displacement) as fn:
+        from adaptive_uav_sar.run_simulation import spatial_displacement
+        with patch('adaptive_uav_sar.run_simulation.spatial_displacement', wraps=spatial_displacement) as fn:
             self.make_trial()
             self.assertEqual(fn.call_count, 1)
 
@@ -164,13 +164,13 @@ class TestRunnerPlots(unittest.TestCase):
 
     def test_selected_plots_use_existing_results(self):
         # Forward actual results and truth, without executing another mission.
-        from my_experiments.plots import plot_simulation as plotting
+        from adaptive_uav_sar.plots import plot_simulation as plotting
         trial = self.make_trial()
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(plotting, 'plot_simulation') as overview, \
                 patch.object(plotting, 'plot_trial_comparison') as comparison, \
                 patch.object(plotting, 'plot_belief_evolution') as evolution, \
-                patch('my_experiments.run_simulation.Simulator.run') as run:
+                patch('adaptive_uav_sar.run_simulation.Simulator.run') as run:
             save_trial_plots(trial, Path(tmp), plots=('overview', 'comparison'))
             self.assertEqual(overview.call_count, 2)
             for call, result in zip(overview.call_args_list, trial.results):
@@ -210,7 +210,7 @@ class TestRunnerPlots(unittest.TestCase):
     def test_cleanup_on_plot_failure(self):
         # Close newly created figures even if a plot export raises.
         import matplotlib.pyplot as plt
-        from my_experiments.plots import plot_simulation as plotting
+        from adaptive_uav_sar.plots import plot_simulation as plotting
         trial = self.make_trial()
         before = set(plt.get_fignums())
         def fail(*args, **kwargs):
@@ -243,9 +243,9 @@ class TestRunnerPlots(unittest.TestCase):
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / 'trial'
                 with patch('sys.argv', ['run_simulation', '--output-dir', str(path), *flags]), \
-                        patch('my_experiments.run_simulation.run_trial', return_value=trial) as run, \
-                        patch('my_experiments.run_simulation.save_trial', wraps=save_trial) as save, \
-                        patch('my_experiments.run_simulation.save_trial_plots') as plots, \
+                        patch('adaptive_uav_sar.run_simulation.run_trial', return_value=trial) as run, \
+                        patch('adaptive_uav_sar.run_simulation.save_trial', wraps=save_trial) as save, \
+                        patch('adaptive_uav_sar.run_simulation.save_trial_plots') as plots, \
                         redirect_stdout(StringIO()):
                     main()
                 run.assert_called_once()
@@ -264,7 +264,7 @@ class TestRunnerPlots(unittest.TestCase):
                       ['--plots', 'animation', '--output-dir', 'unused', '--animation-frames', '1'],
                       ['--plots', 'all', '--output-dir', 'unused', '--animation-fps', '0']):
             with self.subTest(flags=flags), patch('sys.argv', ['run_simulation', *flags]), \
-                    patch('my_experiments.run_simulation.run_trial') as run, redirect_stderr(StringIO()):
+                    patch('adaptive_uav_sar.run_simulation.run_trial') as run, redirect_stderr(StringIO()):
                 with self.assertRaises(SystemExit) as exc:
                     main()
                 self.assertEqual(exc.exception.code, 2)
@@ -336,7 +336,7 @@ class TestObstacleAwareRunner(unittest.TestCase):
         truth = np.zeros((4, 4)); truth[0, 0] = 1
         valid = np.ones((4, 4), dtype=bool); valid[0, 1] = False
         q = np.zeros((4, 4)); q[0, 0] = .25; q[0, 1] = .5; q[1, 0] = .25
-        with patch('my_experiments.run_simulation.spatial_displacement',
+        with patch('adaptive_uav_sar.run_simulation.spatial_displacement',
                    return_value=(q, {'achieved_alpha': .5})) as corrupt:
             trial = run_trial(truth, self.config(), DetectionModel(.8),
                               target_valid_mask=valid)
@@ -353,8 +353,8 @@ class TestObstacleAwareRunner(unittest.TestCase):
         truth = np.zeros((4, 4)); truth[0, 0] = 1
         valid = np.ones((4, 4), dtype=bool); valid[0, 1] = False
         q = np.zeros_like(truth); q[0, 1] = 1
-        with patch('my_experiments.run_simulation.spatial_displacement', return_value=(q, {})) as corrupt, \
-                patch('my_experiments.run_simulation.Simulator.run') as run:
+        with patch('adaptive_uav_sar.run_simulation.spatial_displacement', return_value=(q, {})) as corrupt, \
+                patch('adaptive_uav_sar.run_simulation.Simulator.run') as run:
             with self.assertRaisesRegex(ValueError, 'no positive probability mass'):
                 run_trial(truth, self.config(), DetectionModel(), target_valid_mask=valid)
             corrupt.assert_called_once()
@@ -388,7 +388,7 @@ class TestObstacleAwareRunner(unittest.TestCase):
                        dict(uav_traversable_mask=np.ones((4, 4))),
                        dict(uav_traversable_mask=np.ones((3, 3), dtype=bool)),
                        dict(uav_traversable_mask=blocked)):
-            with self.subTest(kwargs=kwargs), patch('my_experiments.run_simulation.Simulator.run') as run:
+            with self.subTest(kwargs=kwargs), patch('adaptive_uav_sar.run_simulation.Simulator.run') as run:
                 with self.assertRaises(ValueError):
                     run_trial(np.ones((4, 4)), self.config(), DetectionModel(), **kwargs)
                 run.assert_not_called()

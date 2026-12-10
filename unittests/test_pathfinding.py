@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.movement import MovementStep, execute_step
-from my_experiments.simulation.pathfinding import astar_path, octile_distance, reachable_cells
-from my_experiments.simulation.state import SimulationState
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.movement import MovementStep, execute_step
+from adaptive_uav_sar.simulation.pathfinding import astar_path, octile_distance, reachable_cells
+from adaptive_uav_sar.simulation.state import SimulationState
 
 
 class TestPathfinding(unittest.TestCase):
@@ -289,7 +289,7 @@ class TestReachability(unittest.TestCase):
     def test_adjacent_fast_path(self):
         # Legal neighboring moves do not enter the A* heap search.
         mask = np.ones((3, 3), bool)
-        with patch('my_experiments.simulation.pathfinding.heappop',
+        with patch('adaptive_uav_sar.simulation.pathfinding.heappop',
                    side_effect=AssertionError('Heap search should not run')):
             for goal, cost in [((0, 1), 1), ((1, 1), math.sqrt(2))]:
                 self.assertEqual(astar_path((0, 0), goal, mask),

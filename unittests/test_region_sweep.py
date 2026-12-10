@@ -4,17 +4,17 @@ import unittest
 from unittest.mock import patch
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.state import SimulationState
-from my_experiments.simulation.movement import execute_step, iter_transit_steps
-from my_experiments.simulation.region_sweep import (
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.state import SimulationState
+from adaptive_uav_sar.simulation.movement import execute_step, iter_transit_steps
+from adaptive_uav_sar.simulation.region_sweep import (
     Region, partition_regions, region_probability_masses,
     iter_sweep_cells, generate_sweep_path, iter_sweep_steps,
     iter_reachable_sweep_cells, reachable_region_entry,
     iter_obstacle_sweep_steps, SweepRouteError,
 )
 
-from my_experiments.simulation.pathfinding import reachable_cells
+from adaptive_uav_sar.simulation.pathfinding import reachable_cells
 
 
 class TestRegionSweep(unittest.TestCase):
@@ -269,7 +269,7 @@ class TestObstacleSweep(unittest.TestCase):
     def test_route_failure(self):
         # Unexpected routing failure must not silently omit a required cell.
         mask = np.ones((2, 2), bool)
-        with patch('my_experiments.simulation.region_sweep.astar_path', return_value=None):
+        with patch('adaptive_uav_sar.simulation.region_sweep.astar_path', return_value=None):
             with self.assertRaises(SweepRouteError):
                 list(iter_obstacle_sweep_steps((0, 0), Region(0, 0, 2, 0, 2), mask, mask))
 

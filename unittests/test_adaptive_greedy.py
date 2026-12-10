@@ -5,13 +5,13 @@ from dataclasses import replace
 from unittest.mock import patch
 import numpy as np
 
-from my_experiments.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
-from my_experiments.search_strategies.base_strategy import build_strategy_view
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.state import SimulationState
-from my_experiments.simulation.region_sweep import partition_regions
-from my_experiments.simulation.detection_model import DetectionModel
-from my_experiments.belief_map_updating.belief_integration import observe_and_update
+from adaptive_uav_sar.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
+from adaptive_uav_sar.search_strategies.base_strategy import build_strategy_view
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.state import SimulationState
+from adaptive_uav_sar.simulation.region_sweep import partition_regions
+from adaptive_uav_sar.simulation.detection_model import DetectionModel
+from adaptive_uav_sar.belief_map_updating.belief_integration import observe_and_update
 
 
 class TestAdaptiveGreedyStrategy(unittest.TestCase):

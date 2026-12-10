@@ -5,15 +5,15 @@ from unittest.mock import patch
 
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.state import SimulationState
-from my_experiments.simulation.detection_model import BeliefMap
-from my_experiments.simulation.pathfinding import reachable_cells
-from my_experiments.simulation.region_sweep import partition_regions, reachable_region_entry
-from my_experiments.search_strategies.base_strategy import StrategyView, build_strategy_view
-from my_experiments.search_strategies.fixed_rank import FixedRankedStrategy
-from my_experiments.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
-from my_experiments.search_strategies.region_ranking import region_ranking_key
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.state import SimulationState
+from adaptive_uav_sar.simulation.detection_model import BeliefMap
+from adaptive_uav_sar.simulation.pathfinding import reachable_cells
+from adaptive_uav_sar.simulation.region_sweep import partition_regions, reachable_region_entry
+from adaptive_uav_sar.search_strategies.base_strategy import StrategyView, build_strategy_view
+from adaptive_uav_sar.search_strategies.fixed_rank import FixedRankedStrategy
+from adaptive_uav_sar.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
+from adaptive_uav_sar.search_strategies.region_ranking import region_ranking_key
 
 
 class TestAccessibleStrategies(unittest.TestCase):

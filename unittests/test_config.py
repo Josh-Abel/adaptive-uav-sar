@@ -3,7 +3,7 @@
 import unittest
 from dataclasses import FrozenInstanceError
 
-from my_experiments.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.config import SimulationConfig
 
 
 class TestSimulationConfig(unittest.TestCase):

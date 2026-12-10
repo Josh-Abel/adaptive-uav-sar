@@ -5,13 +5,13 @@ from unittest.mock import patch
 
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.detection_model import DetectionModel, BeliefMap, explicit_update, ImpossibleObservationError
-from my_experiments.simulation.results import TerminationReason
-from my_experiments.simulation.simulator import Simulator
-from my_experiments.search_strategies.base_strategy import BaseStrategy, StrategyView
-from my_experiments.search_strategies.fixed_rank import FixedRankedStrategy
-from my_experiments.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.detection_model import DetectionModel, BeliefMap, explicit_update, ImpossibleObservationError
+from adaptive_uav_sar.simulation.results import TerminationReason
+from adaptive_uav_sar.simulation.simulator import Simulator
+from adaptive_uav_sar.search_strategies.base_strategy import BaseStrategy, StrategyView
+from adaptive_uav_sar.search_strategies.fixed_rank import FixedRankedStrategy
+from adaptive_uav_sar.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
 
 
 class RecordingStrategy(BaseStrategy):
@@ -296,10 +296,10 @@ class TestSimulator(unittest.TestCase):
 
     def test_accessibility_at_every_boundary(self):
         # One BFS, full masses, restricted views, and no selection mid-sweep.
-        from my_experiments.simulation.pathfinding import reachable_cells
+        from adaptive_uav_sar.simulation.pathfinding import reachable_cells
         mask = np.ones((4,4), bool); mask[:,1] = False
         policy = RecordingStrategy((0,2), updates=False)
-        with patch('my_experiments.simulation.simulator.reachable_cells', wraps=reachable_cells) as bfs:
+        with patch('adaptive_uav_sar.simulation.simulator.reachable_cells', wraps=reachable_cells) as bfs:
             r = self.run_episode(traversable=mask, policy=policy, budget=9, pd=0)
         self.assertEqual(bfs.call_count, 1)
         self.assertEqual(r.regions_completed, (0,2,0,2))
@@ -382,12 +382,12 @@ class TestSimulator(unittest.TestCase):
 
     def test_route_errors(self):
         # Both routing exceptions retain the active region and final snapshot.
-        from my_experiments.simulation.movement import TransitRouteError
-        from my_experiments.simulation.region_sweep import SweepRouteError
+        from adaptive_uav_sar.simulation.movement import TransitRouteError
+        from adaptive_uav_sar.simulation.region_sweep import SweepRouteError
         mask = np.ones((4,4), bool); mask[0,1] = False
         for name, error in [('iter_transit_steps',TransitRouteError),
                             ('iter_obstacle_sweep_steps',SweepRouteError)]:
-            with self.subTest(name=name), patch('my_experiments.simulation.simulator.'+name, side_effect=error):
+            with self.subTest(name=name), patch('adaptive_uav_sar.simulation.simulator.'+name, side_effect=error):
                 r = self.run_episode(traversable=mask)
                 self.assertEqual(r.termination_reason, TerminationReason.ROUTE_FAILURE)
                 self.assertEqual(r.summary()['termination_reason'], 'route_failure')
@@ -398,7 +398,7 @@ class TestSimulator(unittest.TestCase):
     def test_truncated_sweep_route(self):
         # A planner returning prematurely is not a completed sweep.
         mask = np.ones((4,4), bool); mask[0,1] = False
-        with patch('my_experiments.simulation.simulator.iter_obstacle_sweep_steps', return_value=iter(())):
+        with patch('adaptive_uav_sar.simulation.simulator.iter_obstacle_sweep_steps', return_value=iter(())):
             r = self.run_episode(traversable=mask)
         self.assertEqual(r.termination_reason, TerminationReason.ROUTE_FAILURE)
         self.assertEqual(r.completed_sweeps, 0)
@@ -582,8 +582,8 @@ class TestSimulator(unittest.TestCase):
                                    policy=AdaptiveGreedyStrategy())
         self.assertEqual(stalled.termination_reason, TerminationReason.NO_PROGRESS)
         self.assert_mission_consistency(stalled)
-        from my_experiments.simulation.movement import TransitRouteError
-        with patch('my_experiments.simulation.simulator.iter_transit_steps',
+        from adaptive_uav_sar.simulation.movement import TransitRouteError
+        with patch('adaptive_uav_sar.simulation.simulator.iter_transit_steps',
                    side_effect=TransitRouteError('test')):
             failed = self.run_episode(start=(2,2), policy=FixedRankedStrategy())
         self.assertEqual(failed.termination_reason, TerminationReason.ROUTE_FAILURE)
@@ -632,7 +632,7 @@ class TestSimulator(unittest.TestCase):
 
     def run_with_recorded_decisions(self, **kwargs):
         """Capture public decision views and observation counts for offline checks."""
-        from my_experiments.search_strategies.base_strategy import build_strategy_view
+        from adaptive_uav_sar.search_strategies.base_strategy import build_strategy_view
         decisions = []
 
         def record_view(state, regions, **settings):
@@ -640,7 +640,7 @@ class TestSimulator(unittest.TestCase):
             decisions.append((state.observation_count, view))
             return view
 
-        with patch('my_experiments.simulation.simulator.build_strategy_view',
+        with patch('adaptive_uav_sar.simulation.simulator.build_strategy_view',
                    side_effect=record_view):
             result = self.run_episode(**kwargs)
         return result, decisions

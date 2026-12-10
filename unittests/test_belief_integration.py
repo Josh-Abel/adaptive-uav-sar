@@ -5,12 +5,12 @@ from unittest.mock import patch
 
 import numpy as np
 
-from my_experiments.belief_map_updating.belief_integration import observe_and_update
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.detection_model import DetectionModel, ImpossibleObservationError, explicit_update
-from my_experiments.simulation.movement import MovementStep, execute_step
-from my_experiments.simulation.region_sweep import partition_regions, region_probability_masses
-from my_experiments.simulation.state import SimulationState
+from adaptive_uav_sar.belief_map_updating.belief_integration import observe_and_update
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.detection_model import DetectionModel, ImpossibleObservationError, explicit_update
+from adaptive_uav_sar.simulation.movement import MovementStep, execute_step
+from adaptive_uav_sar.simulation.region_sweep import partition_regions, region_probability_masses
+from adaptive_uav_sar.simulation.state import SimulationState
 
 
 class TestBeliefIntegration(unittest.TestCase):

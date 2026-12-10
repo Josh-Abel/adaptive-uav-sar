@@ -12,13 +12,13 @@ from matplotlib.collections import LineCollection
 from matplotlib.patches import FancyArrowPatch
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.detection_model import DetectionModel
-from my_experiments.simulation.simulator import Simulator
-from my_experiments.simulation.region_sweep import partition_regions
-from my_experiments.search_strategies.fixed_rank import FixedRankedStrategy
-from my_experiments.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
-from my_experiments.plots.plot_simulation import (
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.detection_model import DetectionModel
+from adaptive_uav_sar.simulation.simulator import Simulator
+from adaptive_uav_sar.simulation.region_sweep import partition_regions
+from adaptive_uav_sar.search_strategies.fixed_rank import FixedRankedStrategy
+from adaptive_uav_sar.search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
+from adaptive_uav_sar.plots.plot_simulation import (
     plot_simulation, _observation_count_map, _region_sweep_counts,
     _sweep_boundaries, plot_belief_evolution, _select_snapshots,
     animate_simulation, _animation_frames,
@@ -177,8 +177,8 @@ class TestPlotSimulation(unittest.TestCase):
     def test_reachability_optional(self):
         # Avoid BFS when not requested; compute once when requested.
         r = self.run_episode(obstacles=True)
-        from my_experiments.simulation.pathfinding import reachable_cells
-        with patch('my_experiments.plots.plot_simulation.reachable_cells', wraps=reachable_cells) as bfs:
+        from adaptive_uav_sar.simulation.pathfinding import reachable_cells
+        with patch('adaptive_uav_sar.plots.plot_simulation.reachable_cells', wraps=reachable_cells) as bfs:
             plot_simulation(r, show=False, show_trajectory_order=False)
             bfs.assert_not_called()
             plot_simulation(r, show_unreachable=True, show=False)
@@ -204,8 +204,8 @@ class TestPlotSimulation(unittest.TestCase):
 
     def test_route_failure(self):
         # A route failure keeps the real partial path and termination label.
-        from my_experiments.simulation.movement import TransitRouteError
-        with patch('my_experiments.simulation.simulator.iter_transit_steps', side_effect=TransitRouteError('test')):
+        from adaptive_uav_sar.simulation.movement import TransitRouteError
+        with patch('adaptive_uav_sar.simulation.simulator.iter_transit_steps', side_effect=TransitRouteError('test')):
             r = self.run_episode()
         self.assertEqual(r.termination_reason.value, 'route_failure')
         fig = plot_simulation(r, show=False)
@@ -362,7 +362,7 @@ class TestPlotSimulation(unittest.TestCase):
 
     def test_diagnostic_target_opportunities(self):
         # Distinguish misses, hits, and physically unreachable targets.
-        from my_experiments.simulation.pathfinding import reachable_cells
+        from adaptive_uav_sar.simulation.pathfinding import reachable_cells
         r = self.run_episode(obstacles=True)
         mask = reachable_cells((0,0), r.uav_traversable_mask)
         self.assertEqual(_target_diagnostics(r, mask), dict(attempts=0, misses=0, first_distance=None, reachable=False))
@@ -417,7 +417,7 @@ class TestPlotSimulation(unittest.TestCase):
         np.testing.assert_array_equal(before, r.initial_belief)
 
     def comparison_trial(self):
-        from my_experiments.run_simulation import TrialResult
+        from adaptive_uav_sar.run_simulation import TrialResult
         from dataclasses import replace
         fixed = replace(self.run_episode(budget=30), strategy_name='S2')
         adaptive = replace(self.run_episode(budget=30, adaptive=True), strategy_name='S3')
@@ -544,8 +544,8 @@ class TestPlotSimulation(unittest.TestCase):
 
     def test_animation_route_failure(self):
         # A failed route ends the replay at the recorded position and distance.
-        from my_experiments.simulation.movement import TransitRouteError
-        with patch('my_experiments.simulation.simulator.iter_transit_steps', side_effect=TransitRouteError('test')):
+        from adaptive_uav_sar.simulation.movement import TransitRouteError
+        with patch('adaptive_uav_sar.simulation.simulator.iter_transit_steps', side_effect=TransitRouteError('test')):
             r = self.run_episode()
         a = animate_simulation(r, show=False)
         a._init_draw(); a._func(list(a.new_frame_seq())[-1])
@@ -572,7 +572,7 @@ class TestPlotSimulation(unittest.TestCase):
     def test_outside_region_detour_visualization(self):
         # A real detour leaves region 0, returns, and finishes before region 1 begins.
         # Check the independent expected path, not just agreement between plot helpers.
-        from my_experiments.simulation.pathfinding import reachable_cells
+        from adaptive_uav_sar.simulation.pathfinding import reachable_cells
 
         mask = np.ones((6, 6), dtype=bool)
         mask[:3, 1] = False

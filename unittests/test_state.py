@@ -3,8 +3,8 @@
 import unittest
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.state import SimulationState
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.state import SimulationState
 
 
 class TestSimulationState(unittest.TestCase):

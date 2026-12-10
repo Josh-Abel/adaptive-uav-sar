@@ -5,9 +5,9 @@ import unittest
 
 import numpy as np
 
-from my_experiments.simulation.config import SimulationConfig
-from my_experiments.simulation.state import SimulationState
-from my_experiments.simulation.movement import (
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.state import SimulationState
+from adaptive_uav_sar.simulation.movement import (
     MovementStep, segment_length, path_to_entry, iter_transit_steps,
     execute_step, require_obstacle_free, has_obstacles, TransitRouteError,
 )
@@ -198,7 +198,7 @@ class TestMovement(unittest.TestCase):
 
     def test_wall_detour(self):
         # Transit uses the same shortest grid route as A* on a blocked map.
-        from my_experiments.simulation.pathfinding import astar_path
+        from adaptive_uav_sar.simulation.pathfinding import astar_path
         mask = np.ones((6, 6), dtype=bool)
         mask[:5, 2] = False
         state = self.make_state(mask, start_position=(1, 1))
