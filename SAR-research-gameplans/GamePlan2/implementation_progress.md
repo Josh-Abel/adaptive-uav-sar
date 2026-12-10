@@ -671,3 +671,33 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: verify full regression, then discuss compact belief diagnostics (6.7.3). The user retains commit/push control; GitHub is read-only for assistant retrieval. The GitHub documentation was at the Step 6.6 checkpoint when inspected; these documents carry forward the approved 6.7.1 changes from the previously supplied versions.
+
+
+## 16. Step 6.7.2 validation closure
+
+User's local `regression_step6_7_2.txt`: 455 tests passed in 6.745 seconds, zero failures/errors. Existing Matplotlib pending deprecation warnings were non-blocking. Step 6.7.2 complete; baseline 455.
+
+
+## Step 6.7.3 - Compact belief diagnostics
+
+All nine decisions approved on 2026-12-10. Store immutable scalar `BeliefCheckpoint` records (reason, observation count, completed sweeps, total distance, Bayesian update count, target-cell probability, target-region probability, target-region rank, optional entropy in bits). Enable `log_belief_checkpoints=True` and disable `log_belief_entropy=False` by default; both require Boolean values. The entropy flag has no effect when compact logging is disabled. Full-map snapshot settings and histories remain independent and unchanged.
+
+Capture the initial checkpoint after probability flooring and BeliefMap construction, a checkpoint after every completed sweep, and a final checkpoint on every handled simulator termination. Preserve distinct initial/sweep/final events even at identical distances; repeated final-hook calls are idempotent. Partial sweeps do not generate completed-sweep checkpoints. Successful detection does not apply a negative update; an impossible observation retains the last consistent posterior.
+
+Use the existing canonical region labels to resolve the target region once. Read cached regional probabilities for the entire partition (including inaccessible and empty-support regions). Rank equals one plus the number of strictly greater masses, with exact floating-point comparisons and minimum competition rank for ties. No strategy distance tie-break is used. Target-cell lookup is O(1); region lookup/ranking is O(R); optional Shannon entropy over positive normalized probabilities is O(N). Compact records contain only scalar fields; entropy disabled avoids full-map materialization for diagnostics. No RNG use or belief mutation. When entropy and full snapshots are both enabled, separate temporary map calculations are possible; no additional optimization introduced. Hidden target information stays within state/results, never policy views.
+
+`SimulationResult.belief_checkpoints` exposes an immutable tuple. Result collection requires a terminal checkpoint if logging is enabled, consistent with existing full-snapshot finalization. Existing `belief_history`, `target_probability_history`, `final_belief` and scalar summary behavior are unchanged. S6 records its constant placeholder diagnostics and retains non-operational metadata. Dedicated checkpoint exports are deferred to 6.7.5. Existing CLI commands remain usable; new settings are available through the Python configuration API. No changes to Simulator, BeliefMap, strategy implementations or trial runner.
+
+
+### Implementation and validation
+
+New `simulation/belief_diagnostics.py`; updated `simulation/config.py`, `simulation/state.py`, `simulation/results.py`. All new tests consolidated in `unittests/test_belief_diagnostics.py` rather than modifying three separate existing test modules. 28 new test methods (22 unit and 6 integration) passed using the real reconstructed simulator package from Step 6.7.2. Partial regression across six available test modules: 161 tests attempted, 158 passed, zero assertion failures, three pre-existing plotting test import errors because `plots/plot_simulation.py` is absent from that execution package. Full regression not run here. No substitutes used for production dependencies. The source baseline for the three modified production files is the previously GitHub-verified Step 6.7.2 execution package. No GitHub writes performed.
+
+Expected local regression: 483 tests (455 + 28), pending verification. Run from repository root:
+
+```bash
+python -m unittest discover -s unittests -p 'test_belief_diagnostics.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_7_3.txt
+```
+
+Next: validate local full regression, commit/push, discuss Step 6.7.4 region histories and recovery metrics. No experimental performance results claimed.

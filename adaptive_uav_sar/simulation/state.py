@@ -7,6 +7,8 @@ from typing import Literal
 import numpy as np
 
 from .config import SimulationConfig
+from .belief_diagnostics import (BeliefCheckpoint, CheckpointReason,
+                                 regional_rank, posterior_entropy_bits)
 from .detection_model import BeliefMap
 from .probability_support import apply_probability_floor
 
@@ -83,6 +85,9 @@ class SimulationState:
 
     belief_history: list[BeliefSnapshot] = field(default_factory=list, init=False, repr=False)
 
+    belief_checkpoints: list[BeliefCheckpoint] = field(default_factory=list, init=False, repr=False)
+    _target_region_id: int = field(init=False, repr=False)
+
     def __post_init__(self) -> None:
         # Expect a normalized, masked prior; apply the configured floor once below.
         # Copy it so neither the caller nor future updates can change the prior.
@@ -124,7 +129,10 @@ class SimulationState:
         labels = np.empty(belief.shape, dtype=int)
         for region in partition_regions(belief.shape, self.config.regions_per_axis):
             labels[region.slices] = region.id
+        self._target_region_id = int(labels[self.target_position])
         self.belief_map = BeliefMap(belief, self.target_valid_mask, labels)
+        if self.config.log_belief_checkpoints:
+            self._save_belief_checkpoint('initial')
         if self.belief_logging_enabled:
             self._save_belief_snapshot('initial')
 
@@ -210,6 +218,24 @@ class SimulationState:
         return (self.config.belief_snapshot_interval is not None
                 or self.config.snapshot_after_sweep)
 
+    def _save_belief_checkpoint(self, reason: CheckpointReason) -> None:
+        """Read cached probabilities without changing belief or consuming RNG."""
+        masses = self.current_region_probabilities()
+        region_id = self._target_region_id
+        entropy = (posterior_entropy_bits(self.current_belief)
+                   if self.config.log_belief_entropy else None)
+        self.belief_checkpoints.append(BeliefCheckpoint(
+            reason=reason,
+            observation_count=self.observation_count,
+            completed_sweeps=len(self.regions_completed),
+            total_distance=self.distance_traveled,
+            bayesian_update_count=self.belief_map.observations,
+            target_cell_probability=self.belief_map.probability(self.target_position),
+            target_region_probability=masses[region_id],
+            target_region_rank=regional_rank(masses, region_id),
+            entropy_bits=entropy,
+        ))
+
     def _save_belief_snapshot(self, reason: Literal['initial', 'interval', 'sweep', 'final']) -> None:
         # normalized_map already allocates an independent normalized array.
         belief = self.current_belief
@@ -239,6 +265,10 @@ class SimulationState:
             not self.belief_history or self.belief_history[-1].reason != 'final'
         ):
             self._save_belief_snapshot('final')
+        if self.config.log_belief_checkpoints and (
+            not self.belief_checkpoints or self.belief_checkpoints[-1].reason != 'final'
+        ):
+            self._save_belief_checkpoint('final')
 
     def start_region(self, region_id: int) -> None:
         """Record selection of a region before traveling to it."""
@@ -257,6 +287,8 @@ class SimulationState:
         # Capture before clearing the active region so its ID is retained.
         if self.config.snapshot_after_sweep:
             self._save_belief_snapshot('sweep')
+        if self.config.log_belief_checkpoints:
+            self._save_belief_checkpoint('sweep')
         self.current_region = None
 
 

@@ -6,6 +6,7 @@ from math import fsum
 import numpy as np
 
 from .config import SimulationConfig
+from .belief_diagnostics import BeliefCheckpoint
 from .detection_model import DetectionModel
 from .state import Cell, MovementEvent, ObservationEvent, BeliefSnapshot, SimulationState
 
@@ -44,6 +45,8 @@ class SimulationResult:
     regions_completed: tuple[int, ...]
     belief_history: tuple[BeliefSnapshot, ...] = field(repr=False)
 
+    belief_checkpoints: tuple[BeliefCheckpoint, ...] = field(default=(), repr=False)
+
     @classmethod
     def from_state(cls, state: SimulationState, termination_reason: TerminationReason,
                    *, strategy_name: str, sensor: DetectionModel) -> 'SimulationResult':
@@ -55,6 +58,10 @@ class SimulationResult:
             not state.belief_history or state.belief_history[-1].reason != 'final'
         ):
             raise ValueError('Record the final belief before collecting results.')
+        if state.config.log_belief_checkpoints and (
+            not state.belief_checkpoints or state.belief_checkpoints[-1].reason != 'final'
+        ):
+            raise ValueError('Record the final belief checkpoint before collecting results.')
         # Copy only list containers. Events and saved belief arrays already exist.
         return cls(strategy_name, state.config, sensor, reason, state.target_position,
                    state.position, state.distance_traveled, state.current_region,
@@ -63,7 +70,7 @@ class SimulationResult:
                    state.initial_belief, state.target_valid_mask, state.uav_traversable_mask,
                    tuple(state.movements), tuple(state.observations),
                    tuple(state.regions_started), tuple(state.regions_completed),
-                   tuple(state.belief_history))
+                   tuple(state.belief_history), tuple(state.belief_checkpoints))
 
     @property
     def success(self) -> bool:

@@ -33,6 +33,10 @@ class SimulationConfig:
     belief_snapshot_interval: int | None = None  # Every k sensor observations.
     snapshot_after_sweep: bool = True  # Save after each completed region sweep.
 
+    # Compact research diagnostics are independent of full-map snapshots.
+    log_belief_checkpoints: bool = True
+    log_belief_entropy: bool = False
+
     def __post_init__(self) -> None:
         """Validate settings automatically when the configuration is created."""
         if not isfinite(self.search_budget) or self.search_budget <= 0:
@@ -68,6 +72,10 @@ class SimulationConfig:
             raise ValueError("belief_snapshot_interval must be a positive integer or None.")
         if type(self.snapshot_after_sweep) is not bool:
             raise ValueError("snapshot_after_sweep must be a Boolean.")
+
+        for name in ("log_belief_checkpoints", "log_belief_entropy"):
+            if type(getattr(self, name)) is not bool:
+                raise ValueError(f"{name} must be a Boolean.")
 
     def validate_for_map(self, map_shape: tuple[int, int]) -> None:
         """Validate settings that depend on the heatmap dimensions."""
