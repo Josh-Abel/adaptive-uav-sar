@@ -1,5 +1,6 @@
 """Tests for matched trial preparation, strategy mapping and result exports."""
 import csv
+from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 
 from adaptive_uav_sar.run_simulation import (run_trial, summary_rows, save_trial,
-                                           save_trial_plots, main)
+                                           save_trial_plots, main, run_prepared_trial, prepare_scenario)
 from adaptive_uav_sar.simulation.config import SimulationConfig
 from adaptive_uav_sar.simulation.detection_model import DetectionModel
 from adaptive_uav_sar.simulation.probability_support import apply_probability_floor
@@ -45,8 +46,8 @@ class TestRunSimulation(unittest.TestCase):
 
     def test_corruption_once(self):
         # Corruption is generated once, not separately per policy.
-        from adaptive_uav_sar.run_simulation import spatial_displacement
-        with patch('adaptive_uav_sar.run_simulation.spatial_displacement', wraps=spatial_displacement) as fn:
+        from adaptive_uav_sar.scenario_preparation import spatial_displacement
+        with patch('adaptive_uav_sar.scenario_preparation.spatial_displacement', wraps=spatial_displacement) as fn:
             self.make_trial()
             self.assertEqual(fn.call_count, 1)
 
@@ -336,7 +337,7 @@ class TestObstacleAwareRunner(unittest.TestCase):
         truth = np.zeros((4, 4)); truth[0, 0] = 1
         valid = np.ones((4, 4), dtype=bool); valid[0, 1] = False
         q = np.zeros((4, 4)); q[0, 0] = .25; q[0, 1] = .5; q[1, 0] = .25
-        with patch('adaptive_uav_sar.run_simulation.spatial_displacement',
+        with patch('adaptive_uav_sar.scenario_preparation.spatial_displacement',
                    return_value=(q, {'achieved_alpha': .5})) as corrupt:
             trial = run_trial(truth, self.config(), DetectionModel(.8),
                               target_valid_mask=valid)
@@ -353,7 +354,7 @@ class TestObstacleAwareRunner(unittest.TestCase):
         truth = np.zeros((4, 4)); truth[0, 0] = 1
         valid = np.ones((4, 4), dtype=bool); valid[0, 1] = False
         q = np.zeros_like(truth); q[0, 1] = 1
-        with patch('adaptive_uav_sar.run_simulation.spatial_displacement', return_value=(q, {})) as corrupt, \
+        with patch('adaptive_uav_sar.scenario_preparation.spatial_displacement', return_value=(q, {})) as corrupt, \
                 patch('adaptive_uav_sar.run_simulation.Simulator.run') as run:
             with self.assertRaisesRegex(ValueError, 'no positive probability mass'):
                 run_trial(truth, self.config(), DetectionModel(), target_valid_mask=valid)
@@ -608,6 +609,182 @@ class TestExplicitTargetsAndS6(unittest.TestCase):
         from io import StringIO
         with patch('sys.argv', ['run_simulation', '--target-position', '0.5', '1']),                 redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             main()
+
+
+class TestPreparedTrials(unittest.TestCase):
+    def setUp(self):
+        self.truth = np.arange(1., 17).reshape(4, 4)
+        self.config = SimulationConfig(regions_per_axis=2, search_budget=12)
+        self.sensor = DetectionModel(.8)
+        self.scenario = prepare_scenario(self.truth, self.config)
+
+    def execute(self, scenario=None, config=None, sensor=None, **kwargs):
+        return run_prepared_trial(self.scenario if scenario is None else scenario,
+                                  self.config if config is None else config,
+                                  self.sensor if sensor is None else sensor, **kwargs)
+
+    def assert_equivalent(self, a, b):
+        """Compare complete public episode data, including array-valued history."""
+        self.assertEqual(a.metadata, b.metadata)
+        self.assertEqual(summary_rows(a), summary_rows(b))
+        np.testing.assert_array_equal(a.ground_truth, b.ground_truth)
+        np.testing.assert_array_equal(a.corrupted_prior, b.corrupted_prior)
+        self.assertEqual(len(a.results), len(b.results))
+        for x, y in zip(a.results, b.results):
+            for name in ('strategy_name', 'config', 'sensor', 'target_position',
+                         'final_position', 'movements', 'observations', 'regions_started',
+                         'regions_completed', 'termination_reason', 'interrupted_region',
+                         'bayesian_update_count', 'final_target_probability', 'distance_traveled'):
+                self.assertEqual(getattr(x, name), getattr(y, name), name)
+            for name in ('initial_belief', 'target_valid_mask', 'uav_traversable_mask'):
+                np.testing.assert_array_equal(getattr(x, name), getattr(y, name))
+            self.assertEqual(len(x.belief_history), len(y.belief_history))
+            # Dataclass snapshots contain NumPy arrays; compare fields individually.
+            from dataclasses import fields
+            for xs, ys in zip(x.belief_history, y.belief_history):
+                for f in fields(xs):
+                    xv, yv = getattr(xs, f.name), getattr(ys, f.name)
+                    if isinstance(xv, np.ndarray):
+                        np.testing.assert_array_equal(xv, yv)
+                    else:
+                        self.assertEqual(xv, yv)
+
+    def test_wrapper_equivalence(self):
+        # All seven strategies agree between the public wrapper and prepared API.
+        names = tuple(f'S{i}' for i in range(1, 8))
+        opts = dict(strategies=names, target_position=(0, 0), floor_epsilon=.2)
+        self.assert_equivalent(run_trial(self.truth, self.config, self.sensor, **opts),
+                               self.execute(**opts))
+
+    def test_masked_sampled_equivalence(self):
+        # Masking, sampled target and nondefault corruption remain equivalent.
+        valid = np.ones((4, 4), bool); valid[0, 0] = False
+        flight = np.ones((4, 4), bool); flight[:, 1] = False
+        opts = dict(corruption='incorrect_relative_weighting', alpha=.3,
+                    target_valid_mask=valid, uav_traversable_mask=flight)
+        scenario = prepare_scenario(self.truth, self.config, **opts)
+        a = run_trial(self.truth, self.config, self.sensor, target_seed=11, **opts)
+        self.assert_equivalent(a, self.execute(scenario, target_seed=11))
+
+    def test_corruption_once_across_trials(self):
+        # Preparing once is sufficient for multiple targets, seeds and strategies.
+        from adaptive_uav_sar.scenario_preparation import spatial_displacement
+        with patch('adaptive_uav_sar.scenario_preparation.spatial_displacement',
+                   wraps=spatial_displacement) as corrupt:
+            scenario = prepare_scenario(self.truth, self.config)
+            for i in range(3):
+                self.execute(scenario, replace(self.config, random_seed=i),
+                             target_position=(0, i), strategies=('S3', 'S6'))
+            corrupt.assert_called_once()
+
+    def test_reuse_runner_reachability(self):
+        # Runner-level reachability is computed once; simulator routing remains independent.
+        from adaptive_uav_sar.scenario_preparation import reachable_cells
+        flight = np.ones((4, 4), bool); flight[:, 1] = False
+        with patch('adaptive_uav_sar.scenario_preparation.reachable_cells',
+                   wraps=reachable_cells) as reach:
+            scenario = prepare_scenario(self.truth, self.config, uav_traversable_mask=flight)
+            a = self.execute(scenario, target_position=(0, 0), strategies=('S6',))
+            b = self.execute(scenario, target_position=(0, 3), strategies=('S6',))
+            reach.assert_called_once()
+        self.assertFalse(a.metadata['target_reachable'])
+        self.assertTrue(b.metadata['target_reachable'])
+
+    def test_per_trial_metadata(self):
+        # Target and sensor metadata are recomputed while static fields stay constant.
+        a = self.execute(target_position=(0, 0), strategies=('S6',))
+        b = self.execute(config=replace(self.config, random_seed=100),
+                         sensor=DetectionModel(.5), target_position=(3, 3), strategies=('S3',))
+        self.assertEqual(b.metadata['config']['random_seed'], 100)
+        self.assertEqual(b.metadata['sensor']['P_D'], .5)
+        self.assertEqual(a.metadata['target_position'], (0, 0))
+        self.assertEqual(b.metadata['target_position'], (3, 3))
+        for trial in (a, b):
+            self.assertEqual(trial.metadata['pre_floor_target_probability'],
+                             self.scenario.corrupted_prior[trial.metadata['target_position']])
+            self.assertEqual(trial.metadata['whole_map_tv'], self.scenario.metadata['whole_map_tv'])
+
+    def test_trial_metadata_isolation(self):
+        # A modified result dictionary must not contaminate future trials.
+        a = self.execute(strategies=('S6',))
+        expected = self.scenario.metadata
+        a.metadata['corruption_info']['mode'] = 'modified'
+        a.metadata['strategy_metadata']['S6']['updates_belief'] = True
+        b = self.execute(strategies=('S6',))
+        self.assertEqual(self.scenario.metadata, expected)
+        self.assertEqual(b.metadata['corruption_info'], expected['corruption_info'])
+        self.assertFalse(b.metadata['strategy_metadata']['S6']['updates_belief'])
+
+    def test_independent_episode_state(self):
+        # Adaptive updates and trial order cannot change shared map inputs.
+        before = self.scenario.corrupted_prior.copy()
+        opts = dict(target_position=(0, 0), strategies=('S3', 'S4', 'S6'))
+        a = self.execute(**opts)
+        self.execute(target_position=(3, 3), strategies=('S5',), floor_epsilon=.2)
+        b = self.execute(**opts)
+        self.assert_equivalent(a, b)
+        np.testing.assert_array_equal(self.scenario.corrupted_prior, before)
+        self.assertFalse(np.shares_memory(a.results[0].initial_belief,
+                                         b.results[0].initial_belief))
+        self.assertFalse(np.shares_memory(a.results[1].initial_belief,
+                                         self.scenario.uniform_prior))
+
+    def test_floor_once_per_episode(self):
+        # Reuse pre-floor maps across epsilons and leave the source unchanged.
+        truth = np.zeros((4, 4)); truth[0, 0] = 1
+        scenario = prepare_scenario(truth, self.config, alpha=0)
+        for epsilon in (0., .1, .3):
+            t = self.execute(scenario, target_position=(3, 3),
+                             strategies=('S2', 'S5', 'S7', 'S6'), floor_epsilon=epsilon)
+            expected = apply_probability_floor(scenario.corrupted_prior, epsilon)
+            np.testing.assert_allclose(t.results[1].initial_belief, expected)
+            np.testing.assert_allclose(t.results[2].initial_belief, expected)
+            np.testing.assert_array_equal(t.results[0].initial_belief, truth)
+            np.testing.assert_array_equal(t.results[3].initial_belief, scenario.uniform_prior)
+        np.testing.assert_array_equal(scenario.corrupted_prior, truth)
+
+    def test_changed_episode_config(self):
+        # Reuse with a changed region partition, budget and explicit equivalent start.
+        cfg = replace(self.config, regions_per_axis=1, search_budget=4,
+                      start_position=(2, 2), random_seed=5)
+        trial = self.execute(config=cfg, strategies=('S6',), target_position=(0, 0))
+        self.assertEqual(trial.results[0].config, cfg)
+        self.assertLessEqual(trial.results[0].distance_traveled, cfg.search_budget)
+
+    def test_incompatible_config_before_execution(self):
+        # Fail before creating an incompatible episode.
+        with patch('adaptive_uav_sar.run_simulation.Simulator.run') as run:
+            for cfg in (replace(self.config, start_position=(0, 0)),
+                        replace(self.config, invalid_cells_as_obstacles=True),
+                        replace(self.config, probability_floor=.1)):
+                with self.subTest(cfg=cfg), self.assertRaises(ValueError):
+                    self.execute(config=cfg)
+            run.assert_not_called()
+
+    def test_prepared_target_validation(self):
+        # The prepared API preserves target and sampling validation independently.
+        valid = np.ones((4, 4), bool); valid[0, 0] = False
+        scenario = prepare_scenario(self.truth, self.config, alpha=0, target_valid_mask=valid)
+        for opts in (dict(target_position=(0, 0)), dict(target_position=(4, 0)),
+                     dict(target_position=(True, 1)), dict(target_seed=-1)):
+            with self.subTest(opts=opts), self.assertRaises(ValueError):
+                self.execute(scenario, **opts)
+        t = self.execute(scenario, target_position=(0, 1), target_seed=-1)
+        self.assertIsNone(t.metadata['target_seed'])
+
+    def test_prepared_exports(self):
+        # Existing JSON, CSV and NPZ exports work unchanged for prepared trials.
+        t = self.execute(strategies=('S6',), target_position=(0, 1))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'trial'
+            save_trial(t, path)
+            meta = json.loads((path / 'metadata.json').read_text())
+            self.assertEqual(meta['target_position'], [0, 1])
+            with (path / 'summary.csv').open(newline='') as f:
+                self.assertEqual(next(csv.DictReader(f))['prior_type'], 'uniform_placeholder')
+            with np.load(path / 'scenario_maps.npz') as maps:
+                np.testing.assert_array_equal(maps['ground_truth'], self.scenario.ground_truth)
+                np.testing.assert_array_equal(maps['uav_traversable_mask'], self.scenario.uav_traversable_mask)
 
 
 if __name__ == '__main__':

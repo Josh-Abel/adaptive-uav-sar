@@ -11,16 +11,11 @@ import math
 
 import numpy as np
 
-from .heatmap_corruption.spatial_displacement import (
-    gaussian_mixture_heatmap, spatial_displacement,
-)
-from .heatmap_corruption.incorrect_confidence import incorrect_confidence
-from .heatmap_corruption.incorrect_relative_weighting import incorrect_relative_weighting
+from .heatmap_corruption.spatial_displacement import gaussian_mixture_heatmap
+from .scenario_preparation import PreparedScenario, prepare_scenario
 from .simulation.config import SimulationConfig
 from .simulation.detection_model import DetectionModel
-from .simulation.probability_support import normalize_prior
 from .simulation.results import SimulationResult
-from .simulation.pathfinding import reachable_cells
 from .simulation.simulator import Simulator
 from .search_strategies.fixed_rank import FixedRankedStrategy
 from .search_strategies.adaptive_greedy import AdaptiveGreedyStrategy
@@ -34,6 +29,20 @@ class TrialResult:
     corrupted_prior: np.ndarray
     metadata: dict
     results: tuple[SimulationResult, ...]
+
+
+def _validate_trial_options(config: SimulationConfig, strategies,
+                            floor_epsilon: float) -> tuple[str, ...]:
+    """Validate episode-specific settings before executing any strategy."""
+    strategies = tuple(strategies)
+    supported = {'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'}
+    if not strategies or len(set(strategies)) != len(strategies) or not set(strategies) <= supported:
+        raise ValueError('Choose distinct implemented strategies: S1, S2, S3, S4, S5, S6, S7.')
+    if config.probability_floor != 0:
+        raise ValueError('Use floor_epsilon for S5/S7, not config.probability_floor.')
+    if not math.isfinite(floor_epsilon) or not 0 <= floor_epsilon < 1:
+        raise ValueError('floor_epsilon must be in [0, 1).')
+    return strategies
 
 
 def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
@@ -53,38 +62,35 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
     Explicit target_position overrides sampling, including target_seed.
     Any in-bounds target-valid cell is allowed, regardless of probability or reachability.
     """
-    strategies = tuple(strategies)
-    supported = {'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'}
-    if not strategies or len(set(strategies)) != len(strategies) or not set(strategies) <= supported:
-        raise ValueError('Choose distinct implemented strategies: S1, S2, S3, S4, S5, S6, S7.')
-    if config.probability_floor != 0:
-        raise ValueError('Use floor_epsilon for S5/S7, not config.probability_floor.')
-    if not math.isfinite(floor_epsilon) or not 0 <= floor_epsilon < 1:
-        raise ValueError('floor_epsilon must be in [0, 1).')
-    for seed in ((target_seed, corruption_seed) if target_position is None else (corruption_seed,)):
-        if type(seed) is not int or seed < 0:
-            raise ValueError('Target and corruption seeds must be nonnegative integers.')
-    # Mask truth by physical target validity only, never by flight access.
-    truth = normalize_prior(ground_truth, target_valid_mask)
-    config.validate_for_map(truth.shape)
-    valid = (np.ones(truth.shape, dtype=bool) if target_valid_mask is None
-             else np.asarray(target_valid_mask).copy())
-    traversable = (np.ones(truth.shape, dtype=bool) if uav_traversable_mask is None
-                   else np.asarray(uav_traversable_mask).copy())
-    if traversable.shape != truth.shape or traversable.dtype != np.bool_:
-        raise ValueError('uav_traversable_mask must be a Boolean array matching the truth shape.')
-    if config.invalid_cells_as_obstacles:
-        traversable &= valid
-    start = config.resolve_start_position(truth.shape)
-    if not traversable[start]:
-        raise ValueError('UAV starting cell is blocked.')
-    # Reachability is analysis-only here; Simulator computes its own routing data.
-    reachable = (traversable if np.all(traversable)
-                 else reachable_cells(start, traversable))
+    strategies = _validate_trial_options(config, strategies, floor_epsilon)
+    scenario = prepare_scenario(
+        ground_truth, config, corruption=corruption, alpha=alpha, mode=mode,
+        corruption_seed=corruption_seed, weighting_m=weighting_m, weighting_k=weighting_k,
+        confidence_include_zero_cells=confidence_include_zero_cells,
+        target_valid_mask=target_valid_mask, uav_traversable_mask=uav_traversable_mask)
+    return run_prepared_trial(scenario, config, sensor, strategies=strategies,
+                              target_seed=target_seed, target_position=target_position,
+                              floor_epsilon=floor_epsilon)
 
+
+def run_prepared_trial(scenario: PreparedScenario, config: SimulationConfig,
+                       sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'),
+                       target_seed=42, target_position: tuple[int, int] | None = None,
+                       floor_epsilon=.01) -> TrialResult:
+    """Execute independent episodes using already prepared maps and masks."""
+    strategies = _validate_trial_options(config, strategies, floor_epsilon)
+    scenario.validate_config(config)
+    truth = scenario.ground_truth
+    corrupted = scenario.corrupted_prior
+    uniform_prior = scenario.uniform_prior
+    valid = scenario.target_valid_mask
+    traversable = scenario.uav_traversable_mask
+    reachable = scenario.reachable_mask
     # Explicit placements need physical validity, not probability support.
     # Phase 6 eligibility restrictions belong to the experimental target selector.
     if target_position is None:
+        if type(target_seed) is not int or target_seed < 0:
+            raise ValueError('Target seed must be a nonnegative integer.')
         rng = np.random.default_rng(target_seed)
         index = rng.choice(truth.size, p=truth.ravel())
         target = tuple(map(int, np.unravel_index(index, truth.shape)))
@@ -99,56 +105,14 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
         target = target_position
         selection_mode = 'explicit'
 
-    # Each corruption function already returns its achieved severity and other
-    # diagnostics. Keep these rather than reimplementing its mathematics.
-    if corruption == 'spatial_displacement':
-        corrupted, info = spatial_displacement(truth, alpha, mode or 'wrap',
-                                               corruption_seed, renormalize=True)
-    elif corruption == 'incorrect_confidence':
-        if mode is not None:
-            raise ValueError('Confidence corruption has no selectable mode.')
-        mask = valid if confidence_include_zero_cells else None
-        corrupted, info = incorrect_confidence(truth, alpha, valid_mask=mask)
-    elif corruption == 'incorrect_relative_weighting':
-        corrupted, info = incorrect_relative_weighting(
-            truth, alpha, m=weighting_m, k=weighting_k,
-            mode=mode or 'max_tv', seed=corruption_seed)
-    else:
-        raise ValueError(f'Unknown corruption family: {corruption}')
-    # Even crop outputs must have unit mass before entering SimulationState.
-    # Do not floor here: SimulationState applies the configured epsilon once.
-    pre_mask = normalize_prior(corrupted)
-    pre_mask_tv = float(.5 * np.abs(truth - pre_mask).sum())
-    masked_mass = float(pre_mask[~valid].sum())
-    if not np.any(pre_mask[valid] > 0):
-        raise ValueError('Corruption leaves no positive probability mass on target-valid cells.')
-    corrupted = normalize_prior(pre_mask, valid)
-    truth.setflags(write=False)
-    corrupted.setflags(write=False)
-
-    metadata = dict(corruption=corruption, corruption_info=info, alpha=float(alpha),
-                    target_seed=target_seed if selection_mode == 'sampled' else None,
-                    target_selection_mode=selection_mode, corruption_seed=corruption_seed,
-                    target_position=target, map_shape=truth.shape,
-                    config=asdict(config), sensor=asdict(sensor),
-                    floor_epsilon=floor_epsilon,
-                    target_valid_cell_count=int(np.count_nonzero(valid)),
-                    target_invalid_cell_count=int(np.count_nonzero(~valid)),
-                    uav_traversable_cell_count=int(np.count_nonzero(traversable)),
-                    uav_blocked_cell_count=int(np.count_nonzero(~traversable)),
-                    reachable_cell_count=int(np.count_nonzero(reachable)),
+    # The scenario returns a deep copy of its target-independent diagnostics.
+    metadata = scenario.metadata
+    metadata.update(target_seed=target_seed if selection_mode == 'sampled' else None,
+                    target_selection_mode=selection_mode, target_position=target,
+                    config=asdict(config), sensor=asdict(sensor), floor_epsilon=floor_epsilon,
                     target_reachable=bool(reachable[target]),
-                    ground_truth_unreachable_mass=float(truth[~reachable].sum()),
-                    corrupted_prior_unreachable_mass=float(corrupted[~reachable].sum()),
-                    corruption_masked_mass=masked_mass,
-                    pre_mask_tv=pre_mask_tv,
-                    pre_floor_zero_support_count=int(np.count_nonzero(valid & (corrupted == 0))),
-                    pre_floor_target_probability=float(corrupted[target]),
-                    whole_map_tv=float(.5 * np.abs(truth - corrupted).sum()))
+                    pre_floor_target_probability=float(corrupted[target]))
     results = []
-    # S4 and S6 share the same numerical input; Simulator creates independent state.
-    uniform_prior = (valid.astype(float) / np.count_nonzero(valid)
-                     if any(name in ('S4', 'S6') for name in strategies) else None)
     for name in strategies:
         if name == 'S1':
             prior = truth

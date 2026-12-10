@@ -544,7 +544,7 @@ Outputs under `results/experiments/<experiment_id>/`: experiment_config.json, ma
 
 | Step | Task | Status |
 |---|---|---|
-| 6.6 | Implement S6 conventional coverage and tests | Authored; runtime validation pending |
+| 6.6 | Implement S6 conventional coverage and tests | Complete; 411 local tests passed |
 | 6.7 | Extend runner for explicit targets, S6, reusable map preparation and required diagnostics | Next after 6.6 validation |
 | 6.8 | Deterministic target selection and map metrics | Pending |
 | 6.9 | Configuration matrix, manifest and verified deduplication | Pending |
@@ -618,4 +618,56 @@ python -m unittest discover -s unittests -p 'test_conventional_coverage.py' -v
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-Verify runtime results before closing 6.6. Then discuss 6.7 design details; do not enable cross-corruption episode reuse before 6.9 equivalence tests. A source/test archive of the current standalone package would enable independent runtime validation.
+Step 6.6 runtime validation subsequently passed locally (411 tests in 6.597s, zero failures/errors; regression_step6_6.txt). Step 6.6 is closed; do not enable cross-corruption episode reuse before 6.9 equivalence tests. A source/test archive of the current standalone package would enable independent runtime validation.
+
+
+## 14. Step 6.7.1 - Explicit target and S6 runner integration
+
+Eight decisions approved: explicit coordinates override sampling and unused seed is null; valid zero-truth and unreachable targets are allowed in the generic runner; strict zero-based Python integer tuples and `--target-position ROW COL`; sampled/explicit metadata; retain S1/S2/S3 defaults; explicit strategy metadata including non-operational S6 placeholder; retain corruption preparation even for S6-only trials. Phase 6 target eligibility remains in Step 6.8.
+
+Implemented in `run_simulation.py`: uniform input shared numerically by S4/S6 with independent simulator states, S6 policy construction, no S6 floor, selection mode and strategy metadata in JSON and CSV. CSV null seed is an empty field. No core simulator changes. Existing S6 rejection test now rejects S8. Added 19 runner test methods (48 total). Both Python files compile; actual unittest discovery blocked by missing `simulation/detection_model.py` in supplied sources. No runtime tests passed in this environment. Local full regression subsequently passed: 430 tests in 6.491s, zero failures/errors (`regression_step6_7_1.txt`). Step 6.7.1 is closed.
+
+
+## 15. Step 6.7.2 - Reusable map and scenario preparation
+
+Nine decisions approved on 2026-12-10:
+
+1. Separate target-independent preparation into package-root `scenario_preparation.py`; keep execution in `run_simulation.py`.
+2. Preserve the original `run_trial()` signature and delegate to `prepare_scenario()` and `run_prepared_trial()`.
+3. Freeze the scenario dataclass; store independent read-only NumPy arrays and protect metadata through defensive deep copies. Each episode owns its mutable simulation state.
+4. Prepare the uniform prior once over all target-valid cells, regardless of requested strategies.
+5. Allow changing budget, sensor, sensor seed, region partition and other episode settings; validate partition against stored map dimensions and require unchanged resolved start and obstacle policy.
+6. Leave probability flooring in SimulationState, exactly once per applicable episode. Prepared corrupted maps remain pre-floor.
+7. Explicit scenario reuse only; no global cache, disk cache or automatic hashing.
+8. Preserve TrialResult, metadata fields, CSV/NPZ/JSON exports and existing CLI.
+9. Reuse prepared reachability for runner diagnostics, not internal routing; Simulator independently computes routing data as before.
+
+Implementation: `PreparedScenario` stores truth, corrupted and uniform priors, target-valid, effective UAV-traversable and reachable masks, resolved start, obstacle-policy flag and target-independent diagnostics. Its arrays use immutable bytes backing; public metadata access returns a defensive copy, preserving nested list/tuple/dict structures. `prepare_scenario()` normalizes truth, validates environment, invokes one existing corruption function, masks/normalizes corruption and calculates static diagnostics. `run_prepared_trial()` validates compatible configuration, resolves sampled or explicit target, builds target-specific diagnostics, and runs fresh policies and Simulator states. `run_trial()` is the backward-compatible wrapper. S4/S6 reuse numerical uniform input; S5/S7 floor only in state. No target, sensor or trial-specific floor is included in the prepared scenario. No changes to core simulator or strategy modules.
+
+Example (from the package API):
+
+```python
+from dataclasses import replace
+from adaptive_uav_sar.scenario_preparation import prepare_scenario
+from adaptive_uav_sar.run_simulation import run_prepared_trial
+
+scenario = prepare_scenario(ground_truth, config, alpha=.5, corruption_seed=43)
+for seed in range(1000, 1030):
+    trial = run_prepared_trial(scenario, replace(config, random_seed=seed), sensor,
+                               strategies=('S2', 'S3', 'S5'),
+                               target_position=(35, 42), floor_epsilon=.01)
+```
+
+The coordinates are illustrative, not a verified Phase 6 target scenario.
+
+Validation: 13 new preparation tests and 12 new runner integration tests (25 total) passed in a reconstructed execution package. All imported production simulator dependencies used in these runs were matched to current GitHub blob hashes; original runner and test runner baselines also matched GitHub. Existing corruption mocks were moved to the new module import location. An additional comparison against the unmodified Step 6.7.1 runner verified equality of maps, metadata, summary rows, physical histories and belief snapshots across 24 matched trials (168 episodes per runner). In the 60-test runner module attempt, 57 passed and 3 existing plotting tests errored due to the absent `plots/plot_simulation.py`. The complete repository could not be cloned because container DNS could not resolve GitHub; no complete regression was run here. Local full regression expected count is 455 (430 + 25), pending verification. No experimental performance results are claimed.
+
+Local commands from repository root after placing the updated files and activating the Python environment:
+
+```bash
+python -m unittest discover -s unittests -p 'test_scenario_preparation.py' -v
+python -m unittest discover -s unittests -p 'test_run_simulation.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_7_2.txt
+```
+
+Next: verify full regression, then discuss compact belief diagnostics (6.7.3). The user retains commit/push control; GitHub is read-only for assistant retrieval. The GitHub documentation was at the Step 6.6 checkpoint when inspected; these documents carry forward the approved 6.7.1 changes from the previously supplied versions.
