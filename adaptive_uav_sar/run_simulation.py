@@ -74,6 +74,31 @@ def run_trial(ground_truth: np.ndarray, config: SimulationConfig,
                               floor_epsilon=floor_epsilon)
 
 
+def resolve_episode_inputs(
+    scenario: PreparedScenario, config: SimulationConfig, name: str, floor_epsilon: float,
+) -> tuple[np.ndarray, SimulationConfig, FixedRankedStrategy | AdaptiveGreedyStrategy | ConventionalCoverageStrategy]:
+    """Resolve the same prior, episode config and fresh policy used by the runner.
+
+    Identity planning may initialize state from these inputs without running a
+    search. Keep policy construction and floor assignment in this single place.
+    """
+    _validate_trial_options(config, (name,), floor_epsilon)
+    if name == 'S1':
+        prior = scenario.ground_truth
+    elif name in ('S4', 'S6'):
+        prior = scenario.uniform_prior
+    else:
+        prior = scenario.corrupted_prior
+    episode_config = replace(config, probability_floor=floor_epsilon) if name in ('S5', 'S7') else config
+    if name == 'S6':
+        policy = ConventionalCoverageStrategy()
+    elif name in ('S2', 'S7'):
+        policy = FixedRankedStrategy()
+    else:
+        policy = AdaptiveGreedyStrategy()
+    return prior, episode_config, policy
+
+
 def run_prepared_trial(scenario: PreparedScenario, config: SimulationConfig,
                        sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'),
                        target_seed=42, target_position: tuple[int, int] | None = None,
@@ -83,7 +108,6 @@ def run_prepared_trial(scenario: PreparedScenario, config: SimulationConfig,
     scenario.validate_config(config)
     truth = scenario.ground_truth
     corrupted = scenario.corrupted_prior
-    uniform_prior = scenario.uniform_prior
     valid = scenario.target_valid_mask
     traversable = scenario.uav_traversable_mask
     reachable = scenario.reachable_mask
@@ -115,19 +139,7 @@ def run_prepared_trial(scenario: PreparedScenario, config: SimulationConfig,
                     pre_floor_target_probability=float(corrupted[target]))
     results = []
     for name in strategies:
-        if name == 'S1':
-            prior = truth
-        elif name in ('S4', 'S6'):
-            prior = uniform_prior
-        else:
-            prior = corrupted
-        episode_config = replace(config, probability_floor=floor_epsilon) if name in ('S5', 'S7') else config
-        if name == 'S6':
-            policy = ConventionalCoverageStrategy()
-        elif name in ('S2', 'S7'):
-            policy = FixedRankedStrategy()
-        else:
-            policy = AdaptiveGreedyStrategy()
+        prior, episode_config, policy = resolve_episode_inputs(scenario, config, name, floor_epsilon)
         result = Simulator(episode_config, sensor, policy, name).run(
             prior, target, target_valid_mask=valid, uav_traversable_mask=traversable)
         results.append(result)

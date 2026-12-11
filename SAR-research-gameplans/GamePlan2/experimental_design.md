@@ -657,3 +657,96 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Next: Step 6.9.3, expand Group A using selection provenance and Groups B/C using current requested labels and label-specific grids, across strategies and seed schedules; generate deterministic request/experiment IDs. Keep physical episode equivalence in 6.9.4, manifest exports in 6.9.5 and batch execution in 6.10.
+
+
+## Step 6.9.2 local closure and Step 6.9.3 requested experiment matrix
+
+The local regression log `regression_step6_9_2.txt` confirms 663 passing tests in 13.376 seconds, including all six previously pending real-map integration tests. The CLI output supplied by the user reproduces all expected matched-target counts from Step 6.9.2. That step is closed.
+
+### Reading the matched-target table
+
+| Column | Meaning |
+|---|---|
+| Map | Corruption configuration C0-C6. |
+| Matched | Unique physical target coordinates evaluated under that corruption. |
+| Unlabeled | Matched targets satisfying none of the six scenario predicates. |
+| Multi-label | Matched targets satisfying more than one predicate. |
+| Full grid | Targets whose union grid is E0/E1/E2/E3. |
+| Partial grid | Targets whose union grid is E0/E1 only, including unlabeled targets. |
+
+Eligibility counts are the number of matched map-target pairs satisfying each pre-floor scenario predicate, with overlaps counted in every applicable label. Unlabeled counts record pairs with no matching predicate.
+
+### Implementation
+
+New `adaptive_uav_sar/experiments/experiment_matrix.py` implements `build_experiment_matrix(reports, config=None)`. It builds the existing registry once and expands A from original selection occurrences and B/C from each matched record's requested labels, including None for unlabeled. It uses the label-specific grid, not the union grid for every label. A retains the original selection percentile; B/C have no assigned selection percentile. All provenance remains in `matrix.registry` and can be joined by target ID (and source corruption for local selections). The immutable `ExperimentRequest` contains request ID, group, corruption, target ID and coordinate, requested label, actual eligibility labels, selection percentile, `StrategyConfig`, and sensor seed. The immutable `ExperimentMatrix` contains experiment ID, protocol ID, experiment configuration, registry and ordered requests. No physical episodes are created or deduplicated.
+
+`content_id` uses full SHA-256 over canonical JSON with sorted keys, compact separators and nonfinite values rejected. Protocol ID includes an explicit identity schema version, exact fingerprints of the six prepared arrays per map (dtype, shape and C-order bytes), start/obstacle policy, requested corruption configurations, simulator controls excluding individual seed, sensor probability, cutoff and strategy/epsilon rules. The request ID includes the protocol ID and all requested row fields. The experiment ID includes the protocol ID, selected configuration, sorted request IDs and original selection scope including requested distance. The seed schedule affects the experiment ID but not a request ID for an otherwise unchanged overlapping seed. This is an implementation decision to facilitate comparisons across nested schedules; it does not establish physical episode reuse. The actual simulator compatibility fingerprint and effective initialized arrays will be addressed in 6.9.4. The request identity version must change if request-generation semantics change. The conservative protocol hash can invalidate requests across all maps when any prepared map changes; this is intentional and is not the future effective episode identity.
+
+`condition_key` is (corruption ID, coordinate, requested strategy, epsilon ID, sensor seed). `unique_named_conditions` counts these keys without declaring physical equivalence. No request is dropped. All A/C keys are present in B under the approved rules. Exports are deferred to 6.9.5 and execution to 6.10.
+
+### Expected counts from locally validated inputs
+
+The full-grid label memberships number 217 (187 T1 + 18 T3a + 12 T3b); partial-grid label memberships number 118 (52 T2 + 43 T4 + 4 T5 + 19 unlabeled). The 20 overlap memberships are additional partial label rows. A has 699 configurations from 63 original selection occurrences. B has 217*13 + 118*9 = 3883 requests per seed; C has 217*10 + 118*6 = 2878. Distinct named conditions across all groups number 217*13 + 98*9 = 3703 per seed.
+
+| Scope | A | B | C | Total requests | Distinct named conditions |
+|---|---:|---:|---:|---:|---:|
+| One seed | 699 | 3883 | 2878 | 7460 | 3703 |
+| Pilot | 2097 | 11649 | 8634 | 22380 | 11109 |
+| Controlled | 20970 | 116490 | 86340 | 223800 | 111090 |
+| Extended | 69900 | 388300 | 287800 | 746000 | 370300 |
+
+These are arithmetic expectations from validated inputs, not the output of the full matrix builder on regenerated maps, physical episode counts, or search results.
+
+### Validation and next step
+
+Read-only main branch tree `b17f4b26acc82e5ab83c67e56238cd323118a88c` now contains Steps 6.9.1 and 6.9.2. Local delivered experiment_config.py, matched_targets.py and both previous research documents match the remote Git blob hashes. No remote writes. Thirteen fixture-based tests passed in 0.572 seconds in the reconstructed package using the existing real config, registry and target enumeration with mocked synthetic regional diagnostics. Three real-map integration tests were authored; their class setup could not run here because the reconstructed package lacks map_metrics.py and the complete preparation stack. Both delivered Python files compile. Expected local full regression: 679 tests (663 + 16). No simulation episodes executed.
+
+```bash
+python -m unittest discover -s unittests -p 'test_experiment_matrix.py' -v
+python -m adaptive_uav_sar.experiments.experiment_matrix --seed-schedule pilot
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_9_3.txt
+```
+
+Next: verify local matrix counts and full regression, then Step 6.9.4 effective-input fingerprints, restricted equivalence rules and fail-closed verification. No physical episode identity or reuse has been established yet.
+
+## Step 6.9.4: Restricted physical episode identity and verified reuse
+
+Step 6.9.3 was locally validated: 679 tests passed in 15.072 seconds. The actual pilot matrix contains 22,380 requests and 11,109 distinct named conditions, exactly as expected. Its experiment ID is `exp_295946fda1057eda8627c1c89cd3321fb364cf64c13835576e26a5abab349b75` and protocol ID is `protocol_f86645d70d1e37731158b6c88f93a3f1bed81087e7380360475a39c954e1b983` for the supplied local run.
+
+The request matrix records every analysis condition separately. The episode plan identifies which conditions can reference the same simulation. Reuse never deletes an analysis row or creates an independent repeat from a reused result. Preserve the requested metadata and source episode identity separately when building the manifest and interpreting results. In particular, do not copy the source trial's corruption label, requested strategy, epsilon, or pre-floor scenario diagnostics onto an aliased request. Reconstruct those fields from the requested condition. No pilot outcomes have been generated yet.
+
+### Effective-input identity
+
+`run_simulation.resolve_episode_inputs` is shared by the existing runner and the new identity planner. It resolves the actual prior, policy and episode-specific floor configuration. The planner constructs the real `SimulationState`, without moving the UAV or making sensor observations. It fingerprints the exact initialized prior and internal Bayesian weights, target-valid and effective UAV-traversable masks, and prepared reachability. Array identity includes dtype, shape, exact bytes and strides. Array layout is included conservatively because floating-point reduction order may depend on layout. The effective policy class, target coordinate, sensor seed, sensor settings and all remaining simulator controls are also included. The floor parameter is represented through its initialized state effect, rather than the original requested numeric value; this permits E0 and genuinely unchanged full-support inputs to match. The compatibility fingerprint hashes the relevant execution sources, Python and NumPy versions, runtime platform and byte order. Source or environment changes conservatively invalidate physical episode IDs. It is not a guarantee of identical execution on arbitrary untracked numerical builds.
+
+The planner rebuilds the requested matrix from the supplied reports and validates the IDs, registry and requests before planning; this is a conservative extra preparation-analysis pass, not new map generation. Initialization is cached per map, policy label and epsilon, since the current initialization's prior and weights do not depend on the explicit target or sensor RNG. The target and seed are added separately to each effective identity. The graph admits only the approved rules below, comparing exact effective records for every join, including transitive roots. A required mismatch rejects the plan; optional R8 mismatches retain separate episodes. Full SHA-256 `ep_` IDs include the effective-input fingerprint and canonical approved named scope. The scope ensures unrelated equal signatures do not collapse by accident. Group and scenario labels are excluded from physical identity. Seed schedules remain nested, so overlapping seeds retain the same episode IDs under identical compatibility and protocol inputs.
+
+### Approved rules and expected workload
+
+| Rule | Condition for reuse | Expected pilot savings |
+|---|---|---:|
+| R1 | Same named map, target, strategy, epsilon and sensor seed across analysis requests | 11271 |
+| R2 | S5(E0) with S3 on the same map, target and seed | 945 |
+| R3 | S7(E0) with S2 on the same map, target and seed | 945 |
+| R4 | S1 across maps, using C0 as canonical source | 810 |
+| R5 | S4 across maps, using C0 as canonical source | 810 |
+| R6 | S6 across maps, using C0 as canonical source | 810 |
+| R7 | S3(C0) with S1(C0) at the same target and seed | 135 |
+| R8 | Nonzero flooring on a map with no valid zero-probability cells, only if exact initialized inputs equal the unfloored control | 0 |
+
+R8 is conditional: even a zero-free map may be renormalized by floor preprocessing, so zero support count alone is not enough. This protocol's seven maps contain valid zeros. No arbitrary cross-map corrupted-prior reuse, cross-seed reuse, cross-target reuse, or merges based on coincidental trajectories are authorized. Rules apply in the table's order so savings are attributable without double counting. The internal equivalence forest is flattened into direct request-to-episode links.
+
+| Scope | Requests | Distinct named conditions | Expected physical episodes |
+|---|---:|---:|---:|
+| One seed | 7460 | 3703 | 2218 |
+| Pilot | 22380 | 11109 | 6654 |
+| Controlled | 223800 | 111090 | 66540 |
+| Extended | 746000 | 370300 | 221800 |
+
+The expected overall pilot reduction is 15,726 / 22,380 (70.27%). These are arithmetic expectations, conditional on passing exact-input and runtime verification. They are not measured search outcomes or a verified plan until the new local command completes successfully.
+
+### Verification and provenance
+
+For every applied rule, run a deterministic representative pair through the production runner with compact logging. Repeat both conditions with a very large snapshot interval to obtain full initial and final posterior arrays. Compare all result dataclass fields and summary scalars except the original strategy label and requested floor parameter. Verify the diagnostic runs against the compact runs, ignoring only the intentional snapshot configuration/history difference. This checks actual initial and final beliefs, motion and observation histories, region visits, belief checkpoints, termination, update count, and recovery metrics. Prefer a genuinely corrupted map for R2/R3. R8, if applied, receives witnesses for each policy and positive epsilon actually merged. Separate tiny real-run integration tests cover both R8 policies and all nonzero epsilons on a full-support map and reject a zero-free renormalization mismatch. Real-map integration tests also reject changes in target, seed, sensor, policy, budget and support correction. These checks are representative behavior tests, supplemented by exact input equality for every merged condition; they are not an exhaustive rerun of all requested episodes.
+
+The planner must not publish a plan if a required witness fails. The expected pilot verification command executes 28 validation-only simulations (seven rules, four runs each), not included in the pilot dataset. `EpisodePlan` stores direct `EpisodeAssignment` links, `PhysicalEpisode` source requests and effective inputs, per-rule witness records and savings, and the compatibility ID. All records are immutable. `source_request_id` identifies the canonical named condition's deterministically chosen analysis row. The manifest and physical execution table will be exported in 6.9.5; the batch runner remains deferred to 6.10. No existing performance results are reused merely because a plan exists.

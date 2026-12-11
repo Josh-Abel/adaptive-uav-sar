@@ -1088,3 +1088,80 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Next: Step 6.9.3, expand Group A using selection provenance and Groups B/C using current requested labels and label-specific grids, across strategies and seed schedules; generate deterministic request/experiment IDs. Keep physical episode equivalence in 6.9.4, manifest exports in 6.9.5 and batch execution in 6.10.
+
+
+## Step 6.9.2 local closure and Step 6.9.3 requested experiment matrix
+
+The local regression log `regression_step6_9_2.txt` confirms 663 passing tests in 13.376 seconds, including all six previously pending real-map integration tests. The CLI output supplied by the user reproduces all expected matched-target counts from Step 6.9.2. That step is closed.
+
+### Reading the matched-target table
+
+| Column | Meaning |
+|---|---|
+| Map | Corruption configuration C0-C6. |
+| Matched | Unique physical target coordinates evaluated under that corruption. |
+| Unlabeled | Matched targets satisfying none of the six scenario predicates. |
+| Multi-label | Matched targets satisfying more than one predicate. |
+| Full grid | Targets whose union grid is E0/E1/E2/E3. |
+| Partial grid | Targets whose union grid is E0/E1 only, including unlabeled targets. |
+
+Eligibility counts are the number of matched map-target pairs satisfying each pre-floor scenario predicate, with overlaps counted in every applicable label. Unlabeled counts record pairs with no matching predicate.
+
+### Implementation
+
+New `adaptive_uav_sar/experiments/experiment_matrix.py` implements `build_experiment_matrix(reports, config=None)`. It builds the existing registry once and expands A from original selection occurrences and B/C from each matched record's requested labels, including None for unlabeled. It uses the label-specific grid, not the union grid for every label. A retains the original selection percentile; B/C have no assigned selection percentile. All provenance remains in `matrix.registry` and can be joined by target ID (and source corruption for local selections). The immutable `ExperimentRequest` contains request ID, group, corruption, target ID and coordinate, requested label, actual eligibility labels, selection percentile, `StrategyConfig`, and sensor seed. The immutable `ExperimentMatrix` contains experiment ID, protocol ID, experiment configuration, registry and ordered requests. No physical episodes are created or deduplicated.
+
+`content_id` uses full SHA-256 over canonical JSON with sorted keys, compact separators and nonfinite values rejected. Protocol ID includes an explicit identity schema version, exact fingerprints of the six prepared arrays per map (dtype, shape and C-order bytes), start/obstacle policy, requested corruption configurations, simulator controls excluding individual seed, sensor probability, cutoff and strategy/epsilon rules. The request ID includes the protocol ID and all requested row fields. The experiment ID includes the protocol ID, selected configuration, sorted request IDs and original selection scope including requested distance. The seed schedule affects the experiment ID but not a request ID for an otherwise unchanged overlapping seed. This is an implementation decision to facilitate comparisons across nested schedules; it does not establish physical episode reuse. The actual simulator compatibility fingerprint and effective initialized arrays will be addressed in 6.9.4. The request identity version must change if request-generation semantics change. The conservative protocol hash can invalidate requests across all maps when any prepared map changes; this is intentional and is not the future effective episode identity.
+
+`condition_key` is (corruption ID, coordinate, requested strategy, epsilon ID, sensor seed). `unique_named_conditions` counts these keys without declaring physical equivalence. No request is dropped. All A/C keys are present in B under the approved rules. Exports are deferred to 6.9.5 and execution to 6.10.
+
+### Expected counts from locally validated inputs
+
+The full-grid label memberships number 217 (187 T1 + 18 T3a + 12 T3b); partial-grid label memberships number 118 (52 T2 + 43 T4 + 4 T5 + 19 unlabeled). The 20 overlap memberships are additional partial label rows. A has 699 configurations from 63 original selection occurrences. B has 217*13 + 118*9 = 3883 requests per seed; C has 217*10 + 118*6 = 2878. Distinct named conditions across all groups number 217*13 + 98*9 = 3703 per seed.
+
+| Scope | A | B | C | Total requests | Distinct named conditions |
+|---|---:|---:|---:|---:|---:|
+| One seed | 699 | 3883 | 2878 | 7460 | 3703 |
+| Pilot | 2097 | 11649 | 8634 | 22380 | 11109 |
+| Controlled | 20970 | 116490 | 86340 | 223800 | 111090 |
+| Extended | 69900 | 388300 | 287800 | 746000 | 370300 |
+
+These are arithmetic expectations from validated inputs, not the output of the full matrix builder on regenerated maps, physical episode counts, or search results.
+
+### Validation and next step
+
+Read-only main branch tree `b17f4b26acc82e5ab83c67e56238cd323118a88c` now contains Steps 6.9.1 and 6.9.2. Local delivered experiment_config.py, matched_targets.py and both previous research documents match the remote Git blob hashes. No remote writes. Thirteen fixture-based tests passed in 0.572 seconds in the reconstructed package using the existing real config, registry and target enumeration with mocked synthetic regional diagnostics. Three real-map integration tests were authored; their class setup could not run here because the reconstructed package lacks map_metrics.py and the complete preparation stack. Both delivered Python files compile. Expected local full regression: 679 tests (663 + 16). No simulation episodes executed.
+
+```bash
+python -m unittest discover -s unittests -p 'test_experiment_matrix.py' -v
+python -m adaptive_uav_sar.experiments.experiment_matrix --seed-schedule pilot
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_9_3.txt
+```
+
+Next: verify local matrix counts and full regression, then Step 6.9.4 effective-input fingerprints, restricted equivalence rules and fail-closed verification. No physical episode identity or reuse has been established yet.
+
+## Step 6.9.3 local closure and Step 6.9.4 physical episode identity
+
+The supplied `regression_step6_9_3.txt` confirms 679 passing tests in 15.072 seconds, including the three previously pending real-map matrix integration tests. The user's CLI output reports 2,097 Group A requests, 11,649 Group B requests, 8,634 Group C requests, 22,380 total requests and 11,109 unique named conditions. Both deterministic matrix IDs were generated. Step 6.9.3 is closed.
+
+### Step 6.9.4 implementation
+
+- New `adaptive_uav_sar/experiments/episode_identity.py`: effective input fingerprints, simulator compatibility fingerprint, exact-rule graph, fail-closed representative verification, physical episode IDs, immutable physical episode and request-assignment records, direct source links, and CLI workload reporting.
+- Updated `adaptive_uav_sar/run_simulation.py`: extract `resolve_episode_inputs` so the actual runner and planner use identical prior selection, floor assignment and fresh policy construction. No simulator, sensor, motion, or Bayesian update algorithm is changed. The complete original file was reconstructed and its Git blob verified as `38fdfab21560c755e0ea232638e8f7c2ac46083f` before applying this minimal refactor. The delivered file is the full replacement; no patch is required.
+- New `unittests/test_episode_identity.py`: 21 tests, 15 graph/assembly and six real-map or tiny real-run integration tests. Every test has a comment explaining its purpose.
+
+The builder validates the matrix against the supplied reports, initializes real state once per map/strategy/epsilon, and fingerprints exact initialized prior and lazy weights, masks, layout, policy, target, sensor, seed, controls and numerical/source compatibility. Only R1-R8 are authorized; required exact-input differences abort the plan. Zero-free optional floor mismatches remain independent. Explicit canonical scope prevents unapproved merges, even when equal fingerprints exist. The internal graph stores transitive explanations; output links are direct. The compact runner is repeated with diagnostic initial/final snapshots for each representative verification pair, comparing all execution results and summary metrics except intentional metadata and snapshot-only differences. Results are not included in the pilot. See the matching section in `experimental_design.md` for full rule and verification details.
+
+Expected physical counts are 2,218 per seed, 6,654 pilot, 66,540 controlled, 221,800 extended. Expected pilot savings by rule: R1=11271, R2=945, R3=945, R4=810, R5=810, R6=810, R7=135, R8=0, totaling 15,726 eliminated requests (70.27%). The counts remain conditional until the new real-map planner succeeds. All 22,380 requests remain represented in the pilot plan. The real pilot verification should run 28 validation-only simulations, seven representative pairs with compact and full-belief variants. The six real integration tests include the extra tiny R8 cases, which are not part of the actual pilot plan.
+
+### Validation status and local commands
+
+Read-only GitHub main tree `b17f4b26acc82e5ab83c67e56238cd323118a88c` contained Step 6.9.2 at the time of review; the user-supplied local Step 6.9.3 ZIP and passing regression were used as the newer baseline. No remote writes. All three delivered Python files compile. All 15 graph/assembly tests executed in the reconstructed package passed in 0.513 seconds. These use explicit synthetic effective-input records for graph tests and the existing real matrix expansion over synthetic regional fixtures; synthetic witness records test private assembly only, not physical equivalence. GitHub cloning was blocked by DNS. Six real integration tests were authored, but not executed here because the complete preparation and simulator dependencies are absent. Physical reuse is not yet verified by this environment; the actual local CLI must pass. Expected full regression count: 700 (679 + 21).
+
+```bash
+python -m unittest discover -s unittests -p 'test_episode_identity.py' -v
+python -m adaptive_uav_sar.experiments.episode_identity --seed-schedule pilot
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_9_4.txt
+```
+
+Next: validate the real plan output and complete regression, then Step 6.9.5 manifest and workload exports. Do not start the pilot or claim detection performance during this step. Step 6.10 owns full batch execution.
