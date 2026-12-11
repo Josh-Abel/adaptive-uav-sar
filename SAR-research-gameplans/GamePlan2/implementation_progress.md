@@ -1,14 +1,14 @@
 # SAR closed-loop simulator: implementation checkpoint
 
-**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 6 Part 4, Step 6.9.1 implemented; local validation pending.
-**Checkpoint:** 2026-12-11. Steps 6.1-6.8 complete and locally validated. Latest full regression: 627 tests passed in 11.713 seconds, zero failures/errors (`regression_step6_8_5.txt`). Step 6.9 design approved; Step 6.9.1 implemented, 19 tests passed in reconstructed package. Next: local regression, then Step 6.9.2 matched-target preparation. No pilot search performance results yet.
+**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 6 Part 4, Step 6.9.2 implemented; local validation pending.
+**Checkpoint:** 2026-12-11. Steps 6.1-6.9.1 complete and locally validated. Latest full regression: 646 tests passed in 11.683 seconds (`regression_step6_9_1.txt`). Step 6.9.2 implemented; 11 fixture tests passed, six real-map tests and full local regression pending. Next: validate locally and proceed to Step 6.9.3. No pilot search performance results yet.
 
 This is a handoff for a fresh chat. The actual Python files are authoritative for implemented interfaces; this document supersedes older proposals in `closed_loop_simulator.md` when they conflict. Proposed decisions are distinguished from implemented behavior. Do not assume the local repository is identical to the attached files.
 
 
 ## Current handoff (Phase 6 Part 4)
 
-The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the current standalone repository has a verified 627-test local regression. See the final Step 6.8 validation and Step 6.9 handoff at the end of this file. Historical checkpoints below are preserved as historical records.
+The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the current standalone repository has a verified 646-test local regression. See the final Step 6.8 validation and Step 6.9 handoff at the end of this file. Historical checkpoints below are preserved as historical records.
 
 ## 1. Research objective and agreed design
 
@@ -1008,8 +1008,8 @@ The user approved all twelve Step 6.9 decisions before implementation:
 
 | Substep | Task | Status |
 |---|---|---|
-| 6.9.1 | Shared experiment configuration | Implemented; 19 new tests passed in reconstructed package; local full regression pending |
-| 6.9.2 | Target registry, provenance and matched eligibility | Pending |
+| 6.9.1 | Shared experiment configuration | Complete; 646 local tests passed |
+| 6.9.2 | Target registry, provenance and matched eligibility | Implemented; 11 fixture tests passed; 6 real-map tests and local regression pending |
 | 6.9.3 | Requested configuration matrix and deterministic IDs | Pending |
 | 6.9.4 | Effective episode identity and equivalence verification | Pending |
 | 6.9.5 | Manifest, physical episode plan, exports and workload reports | Pending |
@@ -1048,3 +1048,43 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Next: validate locally, then implement 6.9.2 (the 45-coordinate registry, selection provenance and 315 recalculated map-target records). Reuse one candidate enumeration per map and index by coordinate. All twelve decisions are approved, but global IDs, actual matched-label counts, equivalence verification, manifest exports and final workload are not yet implemented. Batch execution remains in Step 6.10. No remote writes.
+
+
+## Step 6.9.1 local validation closure and Step 6.9.2 matched-target preparation
+
+The user-supplied `regression_step6_9_1.txt` reports 646 tests passed in 11.683 seconds, zero failures/errors, including the new configuration and existing preparation tests. Step 6.9.1 is closed.
+
+### Implementation
+
+New `adaptive_uav_sar/experiments/matched_targets.py` consumes the existing seven `PreparationReport` objects. `build_matched_targets(reports, config=None)` defaults to `phase6_simulation_config()` and returns a frozen `MatchedTargetRegistry` containing three tuples: `targets` (`PhysicalTarget`), `provenance` (`SelectionProvenance`), and `matched` (`MatchedTarget`). `target_id(position)` validates a nonnegative Python integer coordinate tuple and formats `R033_C037` for (33,37). Physical target records are sorted by coordinate; provenance by corruption protocol order, scenario protocol order and percentile; matched records by corruption then coordinate. Original `TargetSelection` records, including all selection diagnostics and distance strata, are preserved by reference. `MatchedTarget.candidate` stores freshly evaluated pre-floor `TargetCandidate` records, including probabilities, regional classes/masses/ranks and distance. Target-specific probability ratios can be derived from these values with the existing helper at export time.
+
+The builder requires exactly one report for each C0-C6, a shared reference map, target-valid/traversable/reachable masks, start and obstacle policy. It rejects duplicate selection occurrence keys (corruption, selection label, percentile), inconsistent labels, stale selected candidate diagnostics and ineligible matched coordinates. It calls the existing `enumerate_candidates()` once per map within this builder, indexes by coordinate, and does not reselect targets. `prepare_diagnostics()` itself retains its prior preparation behavior. A matched eligible cell with no scenario predicate is retained. `MatchedTarget.eligibility_labels` is the actual tuple; `.requested_labels` returns that tuple or `(None,)` for unlabeled requests. `.epsilon_ids` uses the approved union rule; `.epsilon_ids_for_label(label)` validates membership and returns only that label's grid. The separate provenance relation supplies Group A selection labels; matched records supply Groups B/C. No strategy or sensor-seed expansion, floor application, simulation, deduplication or CSV export occurs in the builder. The module CLI prints registry and per-map eligibility/grid counts; it calls the existing preparation pipeline first, whose hypothetical floor diagnostics are unchanged.
+
+### Verification
+
+Main branch still exposes the Step 6.8 source tree; the Step 6.9.1 delivered files and successful local regression are used for the new shared configuration dependency and document baseline. No remote writes. Both new Python files compile. Eleven fixture-based unittest methods passed in 0.077 seconds in a reconstructed package using the actual `enumerate_candidates`, selection predicates, `RegionalAnalysis`, simulator config and delivered shared epsilon module. Tests deliberately supply synthetic regional diagnostics through a mock of `target_selection.analyze_regions`; they are not real-map integration tests. The main-branch target_selection, regional_analysis, corruption_configs and config source hashes were checked against their retrieved blob hashes. Full discovery encountered a missing `map_metrics` dependency during the real-map class setup; GitHub clone remains blocked by DNS. Six real-map integration tests are authored but unexecuted here. Expected local regression: 663 tests (646 + 17), pending local confirmation.
+
+Independent archive cross-check: read all 63 selected coordinates and the 175 archived regional analysis records from Step 6.8; reconstructed exact support from the current two-hotspot generator formula, recorded wrap shifts, confidence support preservation and zeroed weighting regions. Reconstructed zero counts match all seven archived pre-floor counts, and the existing eligibility predicate reproduces all 63 original selection labels sets. Across 315 matched pairs, the resulting expected counts are:
+
+| Map | Unlabeled | Multiple labels | Full epsilon grid | Partial grid |
+|---|---:|---:|---:|---:|
+| C0 | 0 | 0 | 36 | 9 |
+| C1 | 12 | 0 | 25 | 20 |
+| C2 | 5 | 0 | 20 | 25 |
+| C3 | 0 | 0 | 36 | 9 |
+| C4 | 1 | 10 | 28 | 17 |
+| C5 | 0 | 10 | 36 | 9 |
+| C6 | 1 | 0 | 36 | 9 |
+| Total | 19 | 20 | 217 | 98 |
+
+These are archive-derived expectations, not output from the full new builder on regenerated Phase 6 maps. The new real-map integration tests check these counts locally. Label memberships (overlap counted in each label): T1=187, T2=52, T3a=18, T3b=12, T4=43, T5=4; unlabeled=19. There are 335 label-specific matched conditions including the unlabeled rows, but only 315 physical map-target pairs. No search performance results or final workload claims.
+
+Run from the repository root:
+
+```bash
+python -m unittest discover -s unittests -p 'test_matched_targets.py' -v
+python -m adaptive_uav_sar.experiments.matched_targets
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_9_2.txt
+```
+
+Next: Step 6.9.3, expand Group A using selection provenance and Groups B/C using current requested labels and label-specific grids, across strategies and seed schedules; generate deterministic request/experiment IDs. Keep physical episode equivalence in 6.9.4, manifest exports in 6.9.5 and batch execution in 6.10.

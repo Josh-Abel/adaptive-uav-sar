@@ -158,6 +158,25 @@ test_random_equivalence_and_regions (test_detection_model.DetectionTests.test_ra
 test_rescale (test_detection_model.DetectionTests.test_rescale) ... ok
 test_sensor (test_detection_model.DetectionTests.test_sensor) ... ok
 test_validation_and_copy (test_detection_model.DetectionTests.test_validation_and_copy) ... ok
+test_epsilon_values (test_experiment_config.TestExperimentConfig.test_epsilon_values) ... ok
+test_expansion_order (test_experiment_config.TestExperimentConfig.test_expansion_order) ... ok
+test_group_c (test_experiment_config.TestExperimentConfig.test_group_c) ... ok
+test_groups_ab_full_grid (test_experiment_config.TestExperimentConfig.test_groups_ab_full_grid) ... ok
+test_groups_ab_partial_grid (test_experiment_config.TestExperimentConfig.test_groups_ab_partial_grid) ... ok
+test_immutable_settings (test_experiment_config.TestExperimentConfig.test_immutable_settings) ... ok
+test_invalid_expansion (test_experiment_config.TestExperimentConfig.test_invalid_expansion) ... ok
+test_invalid_labels (test_experiment_config.TestExperimentConfig.test_invalid_labels) ... ok
+test_invalid_settings (test_experiment_config.TestExperimentConfig.test_invalid_settings) ... ok
+test_label_specific_grids (test_experiment_config.TestExperimentConfig.test_label_specific_grids) ... ok
+test_nested_seed_schedules (test_experiment_config.TestExperimentConfig.test_nested_seed_schedules) ... ok
+test_strategy_validation (test_experiment_config.TestExperimentConfig.test_strategy_validation) ... ok
+test_union_grid (test_experiment_config.TestExperimentConfig.test_union_grid) ... ok
+test_unlabeled_targets (test_experiment_config.TestExperimentConfig.test_unlabeled_targets) ... ok
+test_common_simulation_controls (test_experiment_config.TestExperimentConfigIntegration.test_common_simulation_controls) ... ok
+test_entropy_and_seed_matching (test_experiment_config.TestExperimentConfigIntegration.test_entropy_and_seed_matching) ... ok
+test_invalid_sensor_seed (test_experiment_config.TestExperimentConfigIntegration.test_invalid_sensor_seed) ... ok
+test_preparation_label_consistency (test_experiment_config.TestExperimentConfigIntegration.test_preparation_label_consistency) ... ok
+test_sensor (test_experiment_config.TestExperimentConfigIntegration.test_sensor) ... ok
 test_all_strategies_and_corruptions (test_experiment_exports.TestExportIntegration.test_all_strategies_and_corruptions) ... ok
 test_cli_conflicting_flags (test_experiment_exports.TestExportIntegration.test_cli_conflicting_flags) ... usage: runner [-h] [--size SIZE] [--truth-npy TRUTH_NPY]
               [--target-valid-mask-npy TARGET_VALID_MASK_NPY]
@@ -220,6 +239,20 @@ test_region_rows (test_experiment_exports.TestHistorySerialization.test_region_r
 test_region_schema (test_experiment_exports.TestHistorySerialization.test_region_schema) ... ok
 test_round_trip (test_experiment_exports.TestHistorySerialization.test_round_trip) ... ok
 test_s6_operational_flag (test_experiment_exports.TestHistorySerialization.test_s6_operational_flag) ... ok
+test_availability (test_experiment_preparation.TestDiagnosticOutputs.test_availability) ... ok
+test_export_tables (test_experiment_preparation.TestDiagnosticOutputs.test_export_tables) ... ok
+test_floor_rows (test_experiment_preparation.TestDiagnosticOutputs.test_floor_rows) ... ok
+test_no_overwrite (test_experiment_preparation.TestDiagnosticOutputs.test_no_overwrite) ... ok
+test_plot (test_experiment_preparation.TestDiagnosticOutputs.test_plot) ... ok
+test_plot_export (test_experiment_preparation.TestDiagnosticOutputs.test_plot_export) ... ok
+test_selection_rows (test_experiment_preparation.TestDiagnosticOutputs.test_selection_rows) ... ok
+test_floor_consistency (test_experiment_preparation.TestPreparationIntegration.test_floor_consistency) ... ok
+test_immutable_inputs (test_experiment_preparation.TestPreparationIntegration.test_immutable_inputs) ... ok
+test_map_metrics (test_experiment_preparation.TestPreparationIntegration.test_map_metrics) ... ok
+test_protocol_shape (test_experiment_preparation.TestPreparationIntegration.test_protocol_shape) ... ok
+test_real_export (test_experiment_preparation.TestPreparationIntegration.test_real_export) ... ok
+test_selection_counts (test_experiment_preparation.TestPreparationIntegration.test_selection_counts) ... ok
+test_target_consistency (test_experiment_preparation.TestPreparationIntegration.test_target_consistency) ... ok
 test_cycles (test_fixed_rank.TestFixedRankedStrategy.test_cycles) ... ok
 test_distance_tie (test_fixed_rank.TestFixedRankedStrategy.test_distance_tie) ... ok
 test_floor_adjusted_ranking (test_fixed_rank.TestFixedRankedStrategy.test_floor_adjusted_ranking) ... ok
@@ -235,6 +268,41 @@ test_single_region (test_fixed_rank.TestFixedRankedStrategy.test_single_region) 
 test_surrounding_mass_tie (test_fixed_rank.TestFixedRankedStrategy.test_surrounding_mass_tie) ... ok
 test_uneven_partition (test_fixed_rank.TestFixedRankedStrategy.test_uneven_partition) ... ok
 test_zero_mass_regions (test_fixed_rank.TestFixedRankedStrategy.test_zero_mass_regions) ... ok
+test_average_ties (test_map_metrics.TestMapMetricMath.test_average_ties) ... ok
+test_constant_ranks (test_map_metrics.TestMapMetricMath.test_constant_ranks) ... ok
+test_disjoint (test_map_metrics.TestMapMetricMath.test_disjoint) ... ok
+test_identity (test_map_metrics.TestMapMetricMath.test_identity) ... ok
+test_invalid_maps (test_map_metrics.TestMapMetricMath.test_invalid_maps) ... ok
+test_invalid_ranks (test_map_metrics.TestMapMetricMath.test_invalid_ranks) ... ok
+test_partial_overlap (test_map_metrics.TestMapMetricMath.test_partial_overlap) ... ok
+test_rank_identity_and_reverse (test_map_metrics.TestMapMetricMath.test_rank_identity_and_reverse) ... ok
+test_ratios (test_map_metrics.TestMapMetricMath.test_ratios) ... ok
+test_subnormal_support (test_map_metrics.TestMapMetricMath.test_subnormal_support) ... ok
+test_all_maps (test_map_metrics.TestPreparedMapMetrics.test_all_maps) ... ok
+test_floor_changes_rank (test_map_metrics.TestPreparedMapMetrics.test_floor_changes_rank) ... ok
+test_floor_levels (test_map_metrics.TestPreparedMapMetrics.test_floor_levels) ... ok
+test_full_support (test_map_metrics.TestPreparedMapMetrics.test_full_support) ... ok
+test_identity_metrics (test_map_metrics.TestPreparedMapMetrics.test_identity_metrics) ... ok
+test_ineligible_target (test_map_metrics.TestPreparedMapMetrics.test_ineligible_target) ... ok
+test_masked_floor (test_map_metrics.TestPreparedMapMetrics.test_masked_floor) ... ok
+test_target_ratios (test_map_metrics.TestPreparedMapMetrics.test_target_ratios) ... ok
+test_actual_labels (test_matched_targets.TestMatchedTargetRegistry.test_actual_labels) ... ok
+test_coordinate_id (test_matched_targets.TestMatchedTargetRegistry.test_coordinate_id) ... ok
+test_deterministic_order (test_matched_targets.TestMatchedTargetRegistry.test_deterministic_order) ... ok
+test_duplicate_selection_occurrence (test_matched_targets.TestMatchedTargetRegistry.test_duplicate_selection_occurrence) ... ok
+test_enumeration_once (test_matched_targets.TestMatchedTargetRegistry.test_enumeration_once) ... ok
+test_epsilon_grids (test_matched_targets.TestMatchedTargetRegistry.test_epsilon_grids) ... ok
+test_immutable_records_and_inputs (test_matched_targets.TestMatchedTargetRegistry.test_immutable_records_and_inputs) ... ok
+test_inconsistent_environment (test_matched_targets.TestMatchedTargetRegistry.test_inconsistent_environment) ... ok
+test_missing_duplicate_reports (test_matched_targets.TestMatchedTargetRegistry.test_missing_duplicate_reports) ... ok
+test_registry_and_provenance (test_matched_targets.TestMatchedTargetRegistry.test_registry_and_provenance) ... ok
+test_stale_selection (test_matched_targets.TestMatchedTargetRegistry.test_stale_selection) ... ok
+test_archive_crosscheck_counts (test_matched_targets.TestRealMatchedTargets.test_archive_crosscheck_counts) ... ok
+test_deterministic (test_matched_targets.TestRealMatchedTargets.test_deterministic) ... ok
+test_protocol_counts (test_matched_targets.TestRealMatchedTargets.test_protocol_counts) ... ok
+test_recomputed_diagnostics (test_matched_targets.TestRealMatchedTargets.test_recomputed_diagnostics) ... ok
+test_selection_provenance (test_matched_targets.TestRealMatchedTargets.test_selection_provenance) ... ok
+test_union_and_label_specific_grids (test_matched_targets.TestRealMatchedTargets.test_union_and_label_specific_grids) ... ok
 test_all_paths_on_rectangular_map (test_movement.TestMovement.test_all_paths_on_rectangular_map) ... ok
 test_blocked_destination_execution (test_movement.TestMovement.test_blocked_destination_execution) ... ok
 test_blocked_or_disconnected_destination (test_movement.TestMovement.test_blocked_or_disconnected_destination) ... ok
@@ -653,15 +721,15 @@ test_t2_boundary (test_target_selection.TestTargetSelection.test_t2_boundary) ..
 test_two (test_target_selection.TestTargetSelection.test_two) ... ok
 
 ----------------------------------------------------------------------
-Ran 595 tests in 7.277s
+Ran 663 tests in 13.376s
 
 OK
 Target: (4, 4) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
 Strategy   Termination                 Distance      Obs   Sweeps   Coverage
 S6         detected                        0.00        1        0      1.56%
-Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpsbbwvpf7/trial
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmph2yrgthp/trial
 Target: (7, 7) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
 Strategy   Termination                 Distance      Obs   Sweeps   Coverage
 S3         budget_exhausted               15.00       16        0     20.31%
 S6         budget_exhausted               14.66       14        0     20.31%
-Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpp_4xg8rh/trial
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmps_x9c4x7/trial
