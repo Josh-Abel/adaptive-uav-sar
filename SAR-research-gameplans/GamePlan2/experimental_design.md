@@ -401,8 +401,8 @@ Regional classification is a research-only way to distinguish important, ordinar
 |---|---|---|
 | 6.8.1 | Fixed corruption configurations and reusable map preparation | Complete; 561 local tests passed |
 | 6.8.2 | Regional analysis | Complete; 577 local tests passed |
-| 6.8.3 | Deterministic target selection | Implemented; local integration validation pending |
-| 6.8.4 | Map information metrics and support diagnostics | Pending |
+| 6.8.3 | Deterministic target selection | Complete; 595 local tests passed |
+| 6.8.4 | Map information metrics and support diagnostics | Implemented; local integration validation pending |
 | 6.8.5 | Integration, diagnostic heatmaps and regression | Pending |
 
 ### Step 6.8.1 implementation
@@ -464,3 +464,43 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: confirm local regression, then Step 6.8.4 map information metrics and floor diagnostics. Technical documentation and full diagnostic plots remain grouped for 6.8.5.
+
+
+## Step 6.8.3 validation closure and Step 6.8.4 map information metrics (2026-12-11)
+
+The user-provided `regression_step6_8_3.txt` reports 595 tests passed in 7.277 seconds, including all 18 target-selection tests. The user also supplied the actual target-selection output. There are 21 available corruption/scenario pairs out of 42, each with three selected cells, for 63 selection occurrences out of 126 requested slots. The remaining 21 pairs have no candidates. These are preparation results, not mission outcomes. Do not relax eligibility thresholds to fill unavailable pairs.
+
+Candidate counts (before selection, including overlaps):
+
+| Corruption | T1 | T2 | T3a | T3b | T4 | T5 |
+|---|---:|---:|---:|---:|---:|---:|
+| C0 | 1550 | 0 | 0 | 0 | 85 | 0 |
+| C1 | 800 | 246 | 0 | 220 | 0 | 0 |
+| C2 | 390 | 449 | 371 | 340 | 0 | 8 |
+| C3 | 1550 | 0 | 0 | 0 | 85 | 0 |
+| C4 | 1179 | 750 | 0 | 0 | 46 | 0 |
+| C5 | 1550 | 400 | 0 | 0 | 85 | 0 |
+| C6 | 1150 | 0 | 400 | 0 | 46 | 0 |
+
+T5 is available only for C2 (eight cells in region 0), limiting generalization. C2 and C6 provide complete regional support loss; C1 and C2 provide cell support loss in positive-mass regions. C4 and C5 demonstrate overlapping T1/T2 eligibility. These imbalances should be retained and reported when comparing performance. Step 6.8.3 is closed.
+
+### Step 6.8.4 implementation
+
+New `adaptive_uav_sar/experiments/map_metrics.py` implements the approved information metrics. Frozen `MapInformationMetrics` stores TV, base-2 Jensen-Shannon divergence (not square root), reference and corrupted entropy in bits, entropy change (corrupted minus reference), both valid zero-cell counts, reference probability mass on cells where q is zero, and full-partition Spearman correlation. `analyze_map_information(scenario, config)` uses the existing regional analysis and entropy helper. It does not normalize or floor maps again. Its caller retains the corruption ID and existing `scenario.metadata`, including actual corruption parameters; the metadata is not duplicated in the metric record.
+
+`jensen_shannon_divergence(p, q)` validates matching normalized finite nonnegative maps (absolute mass tolerance 1e-12). It computes the mixture in log space to avoid underflow for very small positive values, omits zero terms, returns exact zero for identical arrays, and bounds roundoff to [0,1]. No support cutoff is introduced. `spearman_correlation(p, q)` uses average tied ranks and their Pearson correlation, without SciPy; constant vectors return None, identical nonconstant rank vectors return 1. All regions, including zero and inaccessible regions, enter the map-level correlation. `probability_ratio(reference, corrupted)` returns corrupted/reference, or None for a zero reference denominator. This is separate from minimum competition ranks used for target diagnostics.
+
+`analyze_target_probabilities(scenario, config, position)` returns frozen `TargetProbabilityMetrics` with the coordinate, region ID, reference and corrupted cell probabilities, their ratio, reference and corrupted regional masses, their ratio, and both minimum competition ranks. It uses the existing controlled eligibility check, including eligible coordinates with no scenario labels. The generic simulator's explicit target rules remain unchanged. `analyze_probability_floor(scenario, config, position, epsilon)` returns frozen `FloorDiagnostics` containing epsilon, actual mass allocated to previously zero valid cells, valid zero counts before/after, and the target probability metrics before/after. It calls the existing `apply_probability_floor` once per analysis call and recalculates adjusted regional masses and ranks across the full partition. Reference data is unchanged. The adjusted array is local, not returned or inserted into the prepared scenario. When there are no zero valid cells, allocated mass is zero. E0 is a no-op on the prepared maps. It accepts the existing floor function's epsilon range, while E0-E3 remain the approved experimental choices. Strategy-specific epsilon scheduling and matched expansion belong to 6.9. No search episode, manifest, new dependency, simulator or runner modification is introduced. The target diagnostic helpers currently recompute regional analysis and eligibility for each call for clarity; bulk caching is deferred if needed.
+
+### Validation
+
+18 new unittest methods in `unittests/test_map_metrics.py` (10 standalone mathematics tests and 8 prepared-map integration tests). Both Python files passed compilation. All 10 math tests passed in 0.002 seconds. During development the hand-computed tied-rank test expectation was corrected from 5/6 to 8/9 (Pearson correlation of average ranks [1.5,1.5,3,4] and [1,2,3.5,3.5]); the Spearman implementation did not require a fix for that test. Full new-module discovery in a partial package reran all ten successfully, but failed integration class setup because `adaptive_uav_sar.heatmap_corruption` was unavailable. Repository cloning failed due to DNS. Prior experiment modules in the partial package matched main blobs 1f5d6ce5d66334d3ea3a5350b0a345f4dc51b660, d6a880fca088c1dc08157a1409dc1781545b4b9a and b7d212bcb52d83a945e02f910d518bad537dadeb. Reviewed main source interfaces for probability support and belief diagnostics; no stubs or replacement implementations used. The eight prepared-map tests and full regression remain unexecuted here. No actual new metric values or pilot outcomes are claimed. Expected local total: 613 tests (595 + 18). Previous documents matched main blobs 8fcc55ccd4337335be1243c299be5d62eb8997f9 and 7096a60733695e03bd65fd0ba362837de1ef56a7. No remote writes.
+
+Run from the repository root:
+
+```bash
+python -m unittest discover -s unittests -p 'test_map_metrics.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_4.txt
+```
+
+Next: confirm local validation, then 6.8.5 integration, actual diagnostic heatmaps, full target and map checks, and technical documentation updates. Context remains adequate; exact context utilization is unavailable.
