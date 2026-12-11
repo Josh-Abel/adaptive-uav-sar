@@ -66,8 +66,8 @@ class ResultStore:
     """One coordinator-owned connection, bound to a manifest and explicit scope.
 
     Creation never overwrites a database. Opening verifies the stored identity
-    and scope against the validated plan. A process-level coordinator lock and
-    interrupted-attempt recovery belong to subsequent batch runner steps.
+    and scope against the validated plan. The batch coordinator must hold its exclusive OS lock during recovery
+    and execution. The store enforces transactional attempt transitions.
     """
 
     def __init__(self, path: Path, validated: ValidatedManifest,
@@ -158,21 +158,81 @@ class ResultStore:
           OR (s.status!='pending' AND (a.outcome IS NULL OR a.outcome != s.status))''').fetchone()
         if bad:
             raise ResultStoreError('Inconsistent execution attempt state.')
+        bad = self._db.execute("""SELECT a.episode_id FROM execution_attempts a
+          JOIN episode_status s USING(episode_id)
+          LEFT JOIN execution_errors e ON e.episode_id=a.episode_id AND e.attempt=a.attempt
+          WHERE a.attempt < 1 OR a.attempt > s.attempt_count
+          OR (a.attempt < s.attempt_count AND a.outcome NOT IN ('error','interrupted'))
+          OR (a.outcome='running') != (a.ended_at IS NULL)
+          OR (a.outcome='error') != (e.episode_id IS NOT NULL)""").fetchone()
+        if bad:
+            raise ResultStoreError('Inconsistent previous attempt or error records.')
 
     def statuses(self) -> dict[str, str]:
         """Return execution statuses, independent of search outcomes."""
         return dict(self._db.execute('SELECT episode_id,status FROM episode_status ORDER BY episode_id'))
 
-    def begin_episode(self, episode_id: str) -> int:
-        """Claim a pending episode and record its attempt before execution."""
+    def begin_episode(self, episode_id: str, *, retry_errors: bool = False) -> int:
+        """Claim pending/interrupted work, or explicitly retry an error.
+
+        Preserve previous attempts and increment the attempt number. Never
+        reset a completed episode or claim a still-running attempt.
+        """
         with self._transaction():
             row = self._db.execute('SELECT status,attempt_count FROM episode_status WHERE episode_id=?', (episode_id,)).fetchone()
-            if row is None or row[0] != 'pending':
-                raise ResultStoreError('Only pending canonical episodes can start.')
+            allowed = ('pending', 'interrupted', 'error') if retry_errors else ('pending', 'interrupted')
+            if row is None or row[0] not in allowed:
+                raise ResultStoreError('Episode is not eligible to start.')
             attempt = row[1] + 1
             self._db.execute('UPDATE episode_status SET status=?,attempt_count=? WHERE episode_id=?', ('running',attempt,episode_id))
             self._db.execute('INSERT INTO execution_attempts VALUES (?,?,?,?,?)', (episode_id,attempt,_now(),None,'running'))
         return attempt
+
+    def recover_running(self) -> tuple[str, ...]:
+        """Close orphaned attempts after the coordinator obtains the OS lock.
+
+        This is one transaction. Completed results are untouched, and the
+        original attempt number and timestamps remain available for auditing.
+        Never call while another coordinator is executing this directory.
+        """
+        with self._transaction():
+            rows = list(self._db.execute(
+                "SELECT episode_id,attempt_count FROM episode_status WHERE status='running' ORDER BY episode_id"))
+            for eid, attempt in rows:
+                self._require_running(eid, attempt)
+                self._finish(eid, attempt, 'interrupted')
+        return tuple(eid for eid, _ in rows)
+
+    def committed_timings(self) -> tuple[float, float]:
+        """Cumulative simulation/extraction seconds from committed rows only."""
+        row = self._db.execute(
+            'SELECT COALESCE(SUM(simulation_seconds),0),COALESCE(SUM(extraction_seconds),0) FROM episode_results').fetchone()
+        return float(row[0]), float(row[1])
+
+    def audit_completed(self) -> None:
+        """Check readable, ordered histories and key controls of every result.
+
+        This validates storage consistency, not the correctness of past
+        simulations. No scientific results are replayed or overwritten.
+        """
+        from ..simulation.belief_diagnostics import BeliefCheckpoint
+        from ..simulation.region_history import RegionVisit
+        self._verify()
+        for eid, status in self.statuses().items():
+            if status != 'completed':
+                continue
+            row = self.read_result(eid)
+            try:
+                payload = EpisodePayload(
+                    self._metadata['experiment_id'], self._metadata['manifest_digest'],
+                    self._episodes[eid], tuple(row['summary'].items()),
+                    tuple(BeliefCheckpoint(**x) for x in row['belief_checkpoints']),
+                    tuple(RegionVisit(**x) for x in row['region_history']),
+                    row['simulation_seconds'], row['extraction_seconds'])
+                self._validate_payload(payload)
+                _json(row)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                raise ResultStoreError(f'Invalid stored result: {eid}') from exc
 
     def _require_running(self, episode_id: str, attempt: int) -> None:
         """Reject stale worker results and duplicate completion attempts."""

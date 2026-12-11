@@ -1,15 +1,27 @@
-"""Validate a Phase 6 manifest or run a fresh serial validation subset."""
+"""Validate, execute, inspect or resume a Phase 6 validation subset."""
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
-from .experiments.batch_runner import run_serial
+from .experiments.batch_runner import execution_status, resume_serial, run_serial
 from .experiments.manifest_loader import load_manifest
 
 
+def _positive_workers(value: str) -> int:
+    """Parse a positive process count before loading the manifest."""
+    try:
+        workers = int(value)
+        if workers < 1:
+            raise ValueError
+        return workers
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError('workers must be a positive integer') from exc
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Require explicit execution scope; full pilot and resume are not enabled."""
+    """Require explicit scope for fresh runs; resume uses only archived scope."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     validate = commands.add_parser('validate')
@@ -20,23 +32,39 @@ def main(argv: list[str] | None = None) -> int:
     scope = run.add_mutually_exclusive_group(required=True)
     scope.add_argument('--limit', type=int)
     scope.add_argument('--episode-id', action='append', dest='episode_ids')
-    run.add_argument('--workers', type=int, choices=(1,), default=1)
+    run.add_argument('--workers', type=_positive_workers, default=1)
     run.add_argument('--continue-on-error', action='store_true')
+    resume = commands.add_parser('resume')
+    resume.add_argument('--output-dir', type=Path, required=True)
+    resume.add_argument('--workers', type=_positive_workers, default=1)
+    resume.add_argument('--retry-errors', action='store_true')
+    resume.add_argument('--continue-on-error', action='store_true')
+    status = commands.add_parser('status')
+    status.add_argument('--output-dir', type=Path, required=True)
     args = parser.parse_args(argv)
-    validated = load_manifest(args.manifest_dir)
+    if args.command == 'status':
+        print(json.dumps(execution_status(args.output_dir), indent=2, sort_keys=True))
+        return 0
     if args.command == 'validate':
+        validated = load_manifest(args.manifest_dir)
         print(f'Experiment ID: {validated.matrix.experiment_id}')
         print(f'Analysis requests: {len(validated.matrix.requests)}')
         print(f'Unique physical episodes: {len(validated.plan.episodes)}')
         print('Manifest validation: passed; no search simulations executed.')
         return 0
-    state = run_serial(validated, args.output_dir, limit=args.limit,
-                       episode_ids=None if args.episode_ids is None else tuple(args.episode_ids),
-                       continue_on_error=args.continue_on_error,
-                       progress=lambda message: print(message, flush=True))
+    def progress(message: str) -> None:
+        print(message, flush=True)
+    if args.command == 'resume':
+        state = resume_serial(args.output_dir, retry_errors=args.retry_errors,
+                              continue_on_error=args.continue_on_error, progress=progress, workers=args.workers)
+    else:
+        validated = load_manifest(args.manifest_dir)
+        state = run_serial(validated, args.output_dir, limit=args.limit,
+                           episode_ids=None if args.episode_ids is None else tuple(args.episode_ids),
+                           continue_on_error=args.continue_on_error, progress=progress, workers=args.workers)
     print(f"Validation batch: {state['completed']}/{state['selected']} completed; {state['error']} errors")
     print(f'Output directory: {args.output_dir}')
-    return 1 if state['error'] else 0
+    return 0 if state['completed'] == state['selected'] else 1
 
 
 if __name__ == '__main__':

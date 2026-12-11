@@ -2,7 +2,7 @@
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
 **Date:** 2026-12-11  
-**Status:** Steps 6.1-6.9 complete (711 local tests; 18 manifest audit checks). Step 6.10.1 approved; 6.10.2 implemented, local integration validation pending. No pilot search performance results.
+**Status:** Steps 6.1-6.10.6 complete (774 local tests); Step 6.10.7 implemented, local integration pending. No pilot search performance results.
 
 ## 1. Research objective and scope
 
@@ -903,3 +903,60 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 After the local checks, close Step 6.10.5 and continue to 6.10.6 (interruption and resumption), preferably in a new chat. Full pilot still requires separate approval after benchmarking.
+
+
+## Step 6.10.5 validation closure and Step 6.10.6 interruption and resumption
+
+The local Step 6.10.5 regression passed all 760 tests in 84.547 seconds, including the 12 batch runner tests. The actual serial validation run completed 3 of 3 episodes with zero errors, pending, running or interrupted episodes. Elapsed batch time (excluding manifest loading) was 0.085029 s, simulation time 0.038346 s, extraction 0.002300 s and persistence 0.001996 s. Measured throughput was 35.282 episodes/s for this tiny subset, which is not a representative estimate of the full pilot. Step 6.10.5 is closed. The three results are validation-only and do not count toward pilot execution.
+
+### Recovery behavior
+
+Step 6.10.6 adds `experiments/coordinator_lock.py` and `unittests/test_resume_execution.py`, and updates `experiments/result_store.py`, `experiments/batch_runner.py` and `run_experiments.py`. No schema migration is needed. A fresh run and any resume/status operation acquire a nonblocking exclusive POSIX flock on `coordinator.lock` inside the execution directory. The lock file remains permanently in place and the OS releases the lock when its owner exits or dies. Never remove the lock file while any process might own it. This is cooperative locking for a local macOS/Linux filesystem; Windows and distributed/network-filesystem coordination are not implemented. Direct ResultStore callers must respect the coordinator lock when recovering attempts.
+
+Resume validates the nine archived inputs from `inputs/` using `load_manifest`, not the original source directory. It checks execution configuration identity, the original proper validation scope, shared archive checksum and exact regenerated array fingerprints; it opens the existing store with the same scope and verifies stored identities, attempt history, foreign keys, completion/history counts and the readable compact records and key controls of every completed episode. These checks detect inconsistencies, not arbitrary malicious modification or scientific correctness. Execution configuration ordering is preserved from the archive; the v1 store binds the set of selected IDs, not their order. The compatibility fingerprint is unchanged because no fingerprinted simulation source is modified.
+
+A running attempt left by a crash or failed persistence is converted to interrupted in a single transaction after obtaining the lock. A pending or interrupted episode can start a new attempt; an error can start one only with explicit `--retry-errors`. Attempt numbers monotonically increase, old error/interrupt records remain, and completed results are never replayed or overwritten. Each invocation attempts each eligible ID at most once. A valid simulated unsuccessful termination remains a completed scientific result. A keyboard interrupt propagates and can leave a running attempt; a later resume recovers it. A hard interruption after commit but before writing the derived log cannot cause replay because SQLite controls eligibility. Database/reporting errors stop; executor exceptions stop by default, or continue only with explicit `--continue-on-error` on the current invocation. No new scope, changed seeds, new target selection or full pilot is allowed. A partially initialized directory without valid metadata and store is rejected; it is not automatically repaired.
+
+### CLI and bookkeeping
+
+```
+python -m adaptive_uav_sar.run_experiments status --output-dir results/step6_10_5_validation
+python -m adaptive_uav_sar.run_experiments resume --output-dir results/step6_10_5_validation --workers 1
+```
+
+Status acquires the same lock, checks saved data, and reports durable counts without recovering attempts or running simulations. It refuses active directories; opening SQLite can perform its normal journal recovery. The completed Step 6.10.5 directory can be resumed as a no-op with 3 previously completed and 0 newly completed. Resume appends to the existing execution log and replaces the derived summary; the original inputs, map archive and execution configuration are not overwritten. `--retry-errors` explicitly includes errored episodes; it is not an automatic retry loop. The CLI exits nonzero if resume ends with incomplete scope. The full pilot remains disabled.
+
+Summary counts and simulation/extraction timings are cumulative from committed SQLite rows. Elapsed, persistence and throughput refer only to the current invocation, with throughput based on newly completed episodes; previous persistence time is not recoverable reliably from SQLite v1. The summary identifies these timing semantics explicitly. Manifest validation is excluded from elapsed time, and resume auditing is included. Log/summary are derived and may be stale after a hard crash; never use them to determine which episodes to repeat. Status is authoritative for durable counts. Benchmarking should separately measure validation, resume audit, progress reporting overhead and any cumulative wall time needed across invocations.
+
+### Tests and next step
+
+Four production Python modules (one new, three replaced) and one new test module compile. The isolated harness executed 38 methods: 12 previous result-store tests, 12 previous serial batch tests and 14 new recovery tests, using real SQLite, filesystem/map operations and cross-process flock with synthetic simulator/manifest fixtures. The new tests use the existing authentic executor fixture in the actual repository; genuine map/manifest/simulator integration and the full regression are pending local execution. Expected full regression: 774 tests (760 + 14). No additional pilot results were generated here. No remote GitHub changes were made. Proceed to 6.10.7 parallel execution only after local validation. Full pilot still requires separate approval after benchmarking.
+
+```bash
+python -m unittest discover -s unittests -p 'test_resume_execution.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_6.txt
+```
+
+
+## Step 6.10.7 - Parallel execution (implemented; local integration pending)
+
+Step 6.10.6 closed: 774 local regression tests passed in 133.189 seconds, including all 14 recovery tests. The existing three-episode validation run resumed with 3 previously completed, 0 newly completed and 0 errors. Its cumulative simulation/extraction timings were unchanged. The full pilot has not started.
+
+The CLI now accepts positive integer worker counts for `run` and `resume`, defaulting to one. One worker retains the in-process serial path. More than one uses `ProcessPoolExecutor` with an explicit spawn context. Each process validates the archived manifest and checks identity against the coordinator once during initialization, then reuses its own executor and prepared maps. Only compact payloads or ordinary exception envelopes cross processes. No worker opens the result store or writes execution artifacts. The coordinator claims an episode before submission, keeps at most one outstanding task per worker, and commits returned payloads under the original attempt number. The actual worker count is capped by the number of eligible episodes. Scientific identity is independent of worker count and completion order. The initial worker count stays in execution_config.json; each invocation records its requested count in the log and derived summary. Existing v1 stores and serial directories remain compatible.
+
+On ordinary executor errors, record the error separately and stop by default, or continue if explicitly requested. Pool failures, initialization/transport failures, persistence failures and interruption stop scheduling. Closing the iterator cancels queued futures and waits for running workers before releasing the lock. Uncommitted claims remain running for explicit recovery; completed results are never repeated. Ctrl-C is handled by the coordinator, with workers ignoring SIGINT; shutdown can wait for in-flight simulations. No mid-episode checkpoint or immediate forced worker termination is implemented. Hard coordinator death may leave worker computations briefly running, but workers cannot commit results. The OS lock protects coordinator operations.
+
+Startup revalidates the manifest once per worker, increasing startup cost and memory; benchmark this before choosing a production worker count. The existing elapsed time includes worker startup but excludes coordinator manifest loading. Parallel summed simulation/extraction times are CPU-work-like wall-time totals across episodes and may exceed invocation elapsed time. They are not elapsed batch times. Full pilot remains blocked; no `--all` support yet.
+
+Files: new experiments/parallel_execution.py and unittests/test_parallel_execution.py; replace experiments/batch_runner.py, package run_experiments.py and unittests/test_batch_runner.py (the former invalid-worker test now rejects 0 rather than 2). No fingerprinted simulator code or database schema changes. The implementation uses the locally delivered 6.10.6 source, since GitHub main inspected during implementation was still at 6.10.5. Verify local files and commit the latest versions before relying on remote source.
+
+Verification here: 42 isolated tests passed in 1.401 seconds (12 store, 12 serial batch, 14 recovery, 4 new scheduler tests) with synthetic simulator fixtures and real SQLite. Separate actual spawn probe with importable synthetic worker fixture passed two-process payload/error transport and abrupt worker death propagation. Four new authentic integration tests remain to run locally; expected total regression count 782 (774 + 8). No actual pilot simulations were run here.
+
+```bash
+python -m unittest discover -s unittests -p 'test_parallel_execution.py' -v
+python -m adaptive_uav_sar.run_experiments run --manifest-dir results/phase6_pilot_manifest --output-dir results/step6_10_7_parallel --limit 21 --workers 2
+python -m adaptive_uav_sar.run_experiments run --manifest-dir results/phase6_pilot_manifest --output-dir results/step6_10_7_serial --limit 21 --workers 1
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_7.txt
+```
+
+Next: Step 6.10.8 analysis reconstruction and batch exports after local validation. Keep all validation runs separate from the full pilot, which requires separate approval after representative benchmarking.
