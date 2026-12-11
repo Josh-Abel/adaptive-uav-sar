@@ -1,14 +1,14 @@
 # SAR closed-loop simulator: implementation checkpoint
 
-**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 4 complete; Phase 5 validation reviewed; Phase 6 Part 1 approved, Part 2 in progress
-**Checkpoint:** 2026-12-10. Step 16 complete: all 365 tests passed in the actual local repository (3.787s, zero failures/errors). Step 17 implementation and available validation complete; 29 runner tests passed in 7.140s in reconstructed package. Full local regression confirmed: 381 tests passed in 7.404s (zero failures/errors), as recorded in `regression_step17_6.txt`. No production changes in Step 17.6. Phase 6 Steps 6.1-6.5 approved (61 decisions); Step 6.6 strategy and 30 tests authored; syntax checks passed, runtime validation blocked by missing dependencies. Step 6.7 next after local validation. No verified Phase 6 experimental results yet.
+**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 6 Part 2 complete; Part 3 starts at Step 6.8.
+**Checkpoint:** 2026-12-11. Steps 6.1-6.5 approved; 6.6 and all five 6.7 substeps implemented and locally validated. Latest full regression: 547 tests passed in 7.074 seconds, zero failures/errors (`regression_step6_7_5.txt`). Next: 6.8 deterministic target selection and map metrics. No verified pilot experiment results yet.
 
 This is a handoff for a fresh chat. The actual Python files are authoritative for implemented interfaces; this document supersedes older proposals in `closed_loop_simulator.md` when they conflict. Proposed decisions are distinguished from implemented behavior. Do not assume the local repository is identical to the attached files.
 
 
-## Current handoff (Phase 6 Part 2)
+## Current handoff (Phase 6 Part 3)
 
-The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the renamed-repository regression remains unverified in the supplied evidence.
+The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the current standalone repository has a verified 547-test local regression. Historical checkpoints below are preserved as historical records.
 
 ## 1. Research objective and agreed design
 
@@ -778,3 +778,10 @@ python -m adaptive_uav_sar.run_simulation --size 20 --regions 5 --budget 200 --s
 ```
 
 The smoke trial is for export verification, not a research experiment. Verify the five files, summary rows for all seven strategies, checkpoint and region schemas, and S6 non-operational flags. After local regression passes, user commits/pushes, closes Step 6.7 and proceeds to Step 6.8 (deterministic target selection and map metrics). No batch runner or global identifiers yet.
+
+
+## Step 6.7.5 local regression closure and Step 6.8 handoff (2026-12-11)
+
+User-provided `regression_step6_7_5.txt` confirms 547 passing tests in 7.074 seconds, zero failures/errors, including all 22 new export tests (10 serialization and 12 simulator/runner integration). Expected argparse rejection messages and Matplotlib warnings did not cause failures. Baseline progression: 411 (6.6), 430 (6.7.1), 455 (6.7.2), 483 (6.7.3), 525 (6.7.4), 547 (6.7.5). Real small CLI exports are exercised by the suite; the separate manual seven-strategy smoke-trial artifacts were not supplied. No research pilot results claimed.
+
+Step 6.7 is closed. Use the current GitHub repository `https://github.com/Josh-Abel/adaptive-uav-sar` (main) as authoritative source; verify the current commit and required files before changing code. The assistant reads only, and the user installs, tests, commits and pushes changes. Start Step 6.8 by reviewing approved corruption configurations, target predicates and map-information metrics in `experimental_design.md` Sections 2, 3 and 6.2. Propose a concrete implementation plan and remaining decisions before coding, particularly deterministic percentile selection and tie/region-preference behavior, overlapping labels, missing scenarios, and undefined ratios/correlation. Keep generic runner explicit-target eligibility unchanged; experimental restrictions belong in the selector. Reuse PreparedScenario, existing map normalization, partition and corruption functions; metrics are pre-floor unless expressly labeled post-floor. Do not implement global identifiers, manifest/deduplication or batch runner before their designated steps. Use standard-library unittest with descriptive comments and run the full 547-test baseline plus new tests. Update documentation to reflect the verified milestone.

@@ -2,85 +2,121 @@
 
 [Documentation home](README.md)
 
-`adaptive_uav_sar/run_simulation.py` is the main entry point. A trial consists of multiple episodes sharing truth, target, corruption, masks, sensor parameters and initial sensor seed. Each episode starts with fresh state and a fresh policy. It does not run a batch of independent targets or aggregate multiple trials automatically.
+The runner compares independent strategy episodes with shared truth, target, corruption, masks, sensor parameters and initial sensor seed. A trial is one such comparison. Reusing a `PreparedScenario` avoids repeating map preparation. A batch runner and globally unique episode identifiers are not yet implemented.
 
-## Command reference
+## Command-line reference
 
 ```bash
 python -m adaptive_uav_sar.run_simulation --help
 ```
 
 | Option | Default | Meaning |
-| --- | --- | --- |
+|---|---|---|
 | `--size` | 100 | Synthetic square grid size |
-| `--truth-npy` | None | Custom truth array; overrides size |
-| `--target-valid-mask-npy` | None | Boolean target-validity array |
-| `--uav-traversable-mask-npy` | None | Boolean traversability array |
-| `--invalid-cells-as-obstacles` | Off | Intersect target validity with flight mask |
-| `--strategies` | S1 S2 S3 | Distinct IDs from S1 S2 S3 S4 S5 S7 |
+| `--truth-npy` | None | Load a custom truth array instead |
+| `--target-valid-mask-npy` | None | Boolean target-validity mask |
+| `--uav-traversable-mask-npy` | None | Boolean flight mask |
+| `--invalid-cells-as-obstacles` | Off | Intersect flight and target masks |
+| `--strategies` | S1 S2 S3 | Distinct IDs from S1 through S7 |
 | `--corruption` | spatial_displacement | Also incorrect_confidence or incorrect_relative_weighting |
-| `--alpha` | .5 | Requested corruption severity |
-| `--mode` | Family default | wrap for spatial, max_tv for weighting; not accepted for confidence |
+| `--alpha` | .5 | Family-specific requested severity |
+| `--mode` | Family default | wrap or max_tv by default; not allowed for confidence |
 | `--weighting-m` | 4 | Weighting partition per axis |
-| `--weighting-k` | 2 | Weighting parameter passed to corruption function |
-| `--confidence-include-zero-cells` | Off | Pass target-valid mask to confidence function |
+| `--weighting-k` | 2 | Number of selected positive-mass weighting regions |
+| `--confidence-include-zero-cells` | Off | Pass valid mask to confidence transform |
 | `--regions` | 5 | Search regions per axis |
 | `--budget` | 20000 | Travel budget, cell units |
 | `--pd` | .8 | Detection probability at target cell |
-| `--target-seed` | 42 | Target sampling seed |
-| `--corruption-seed` | 43 | Corruption seed |
-| `--sensor-seed` | 44 | Episode sensor seed |
-| `--floor-epsilon` | .01 | Total floor mass for S5/S7 only |
-| `--no-transit-sensing` | Off | Disable sensing and updates in transit |
-| `--no-transit-updates` | Off | Keep transit sensing but disable its belief updates |
-| `--no-sweep-snapshots` | Off | Disable post-sweep snapshots |
-| `--snapshot-interval` | None | Save every k observations |
-| `--output-dir` | None | New directory for exports |
+| `--target-seed` | 42 | Seed for sampling target |
+| `--target-position ROW COL` | None | Explicit zero-based target; overrides sampling |
+| `--corruption-seed` | 43 | Seed for corruption |
+| `--sensor-seed` | 44 | Initial sensor RNG seed per episode |
+| `--floor-epsilon` | .01 | Total floor mass for S5/S7 |
+| `--no-transit-sensing` | Off | Disable transit sensing and updates |
+| `--no-transit-updates` | Off | Keep transit sensing; disable its Bayesian updates |
+| `--no-sweep-snapshots` | Off | Disable full snapshots at sweeps |
+| `--snapshot-interval` | None | Full snapshot every k observations |
+| `--no-belief-checkpoints` | Off | Disable compact belief diagnostics |
+| `--log-belief-entropy` | Off | Compute entropy at compact checkpoints |
+| `--export-histories` | Off | Export both compact history CSV files |
+| `--output-dir` | None | New directory for saved files |
 | `--plots` | None | overview, belief-evolution, diagnostics, comparison, animation, all |
 | `--animation-frames` | 500 | Maximum frames (at least 2) |
-| `--animation-fps` | 20 | Positive playback FPS |
-| `--animation-format` | gif | gif or mp4 (FFmpeg required) |
+| `--animation-fps` | 20 | Positive playback frames per second |
+| `--animation-format` | gif | gif or mp4 (FFmpeg needed for mp4) |
 
-`--plots` requires `--output-dir`. With both snapshot triggers disabled, initial/final full belief history is unavailable, though scalar metrics are still recorded. No CLI start-position flag exists; use the Python API. The runner requires `config.probability_floor=0`, because it sets the floor separately for S5/S7.
+`--export-histories` and `--plots` require `--output-dir`. Combining `--no-belief-checkpoints` with `--log-belief-entropy` is invalid. No CLI start-position option exists; set it through `SimulationConfig`. The runner requires `config.probability_floor=0`, because it configures the floor per strategy.
 
-## Python API
+## Python API: a single matched trial
 
 ```python
+from pathlib import Path
 from adaptive_uav_sar.run_simulation import run_trial, save_trial, save_trial_plots
 from adaptive_uav_sar.simulation.config import SimulationConfig
 from adaptive_uav_sar.simulation.detection_model import DetectionModel
 from adaptive_uav_sar.heatmap_corruption.spatial_displacement import gaussian_mixture_heatmap
-from pathlib import Path
 
 config = SimulationConfig(regions_per_axis=4, search_budget=1500, random_seed=44,
                           belief_snapshot_interval=100)
 trial = run_trial(gaussian_mixture_heatmap(40), config, DetectionModel(.8),
-                  strategies=('S2', 'S3'), alpha=.5, target_seed=42,
-                  corruption_seed=43)
+                  strategies=('S2', 'S3'), alpha=.5,
+                  target_position=(30, 30), corruption_seed=43)
 for result in trial.results:
     print(result.strategy_name, result.success, result.distance_to_detection)
 out = Path('results/python_trial')
-save_trial(trial, out)
+save_trial(trial, out, export_histories=True)
 save_trial_plots(trial, out, plots=('overview', 'comparison'))
 ```
 
-`TrialResult` holds ground truth, the common corrupted prior before flooring, metadata and a tuple of `SimulationResult` objects. Metadata includes scenario configuration, seeds, target coordinates, corruption diagnostics and mask/reachability counts. `summary_rows` attaches scenario identifiers to each episode's scalar metrics.
+Omit `target_position` and supply `target_seed` to sample from truth instead. `TrialResult` contains the reference and common corrupted maps, trial metadata and the tuple of completed episode results.
 
-## Saved outputs
+## Python API: reuse scenario preparation
+
+This example prepares the maps once, then runs three sensor seeds with the same target. It is a small repeated-trial example, not the future batch execution framework.
+
+```python
+from dataclasses import replace
+from pathlib import Path
+from adaptive_uav_sar.scenario_preparation import prepare_scenario
+from adaptive_uav_sar.run_simulation import run_prepared_trial, save_trial
+from adaptive_uav_sar.simulation.config import SimulationConfig
+from adaptive_uav_sar.simulation.detection_model import DetectionModel
+from adaptive_uav_sar.heatmap_corruption.spatial_displacement import gaussian_mixture_heatmap
+
+config = SimulationConfig(regions_per_axis=4, search_budget=1500,
+                          snapshot_after_sweep=False,
+                          log_belief_checkpoints=True)
+scenario = prepare_scenario(gaussian_mixture_heatmap(40), config, alpha=.5,
+                            corruption_seed=43)
+sensor = DetectionModel(.8)
+for seed in (1000, 1001, 1002):
+    trial = run_prepared_trial(scenario, replace(config, random_seed=seed), sensor,
+                               strategies=('S2', 'S3', 'S6'),
+                               target_position=(30, 30))
+    save_trial(trial, Path(f'results/reuse_{seed}'), export_histories=True)
+```
+
+Each iteration creates new episode state and policy instances. Scenario maps remain immutable. The resolved start and obstacle policy must match the prepared scenario. For repeated runs, change output directory names to avoid collisions.
+
+## Saved files
 
 ```text
 results/python_trial/
     summary.csv
     metadata.json
     scenario_maps.npz
-    plots/
+    belief_diagnostics.csv     # if export_histories=True
+    region_history.csv         # if export_histories=True
+    plots/                     # if plots requested
         S2_overview.png
         S3_overview.png
         strategy_comparison.png
         strategy_metrics.png
 ```
 
-Other plot types use `<strategy>_belief_evolution.png`, `<strategy>_diagnostics.png` and `<strategy>_animation.gif` (or mp4). The NPZ includes `ground_truth`, `corrupted_prior`, `target_valid_mask`, `uav_traversable_mask` (effective). The JSON converts nonfinite diagnostics to strings rather than invalid JSON values. The CSV stores one scalar summary per episode. Full movement/observation/snapshot histories and strategy-specific floored maps are not serialized by `save_trial`; retain the live result if you need arbitrary later plots. Saving requires a new directory; `save_trial_plots` requires a new `plots/` subdirectory.
+`summary_rows(trial)` attaches policy information and shared scenario identifiers to each episode summary. Metadata includes seeds, explicit or sampled target mode, configuration, corruption diagnostics and strategy information. The CSV summaries include recovery metrics. JSON encodes nonfinite diagnostics as strings rather than invalid JSON numbers. Missing values in CSV are empty fields, not zero. The NPZ contains `ground_truth`, `corrupted_prior`, `target_valid_mask` and effective `uav_traversable_mask`. It does not contain strategy-specific floored maps.
+
+`experiment_exports.py` streams existing dataclass records into both history CSVs. Headers are stable and retained even for empty histories. Every row contains `strategy_name` and `belief_is_operational`, so strategy name identifies the episode within one trial. Global IDs come later. There is no additional simulation, posterior replay or materialization for history export. `save_trial` requires a new directory, and history writing refuses to overwrite existing CSVs. Exports are not a transactional batch/resume mechanism.
 
 ```python
 import numpy as np
@@ -89,6 +125,10 @@ with np.load('results/python_trial/scenario_maps.npz') as maps:
     print(maps['ground_truth'].shape)
 ```
 
+Complete trajectories, observation logs and full snapshot arrays are not serialized by `save_trial`. Retain the live result if later plots need them. Requested plots are generated from existing results, not rerun episodes. `save_trial_plots` requires a new `plots/` subdirectory and closes figures it creates.
+
 ## Reproducibility
 
-Keep truth inputs, masks, all seeds, config, strategy IDs and code version fixed. Matched sensor seeds align the sequence of random draws at the target, but policies may visit it at different times and numbers of times. For repeated experiments, vary the target seed (and corruption/sensor seeds according to a documented design), use distinct output directories and compare paired outcomes. This is a suggested next workflow, not a built-in batch runner.
+Keep maps, masks, target, configuration, seeds and code version fixed. Matched sensor seeds align random draws at the target, but strategies may observe the target at different distances or different numbers of times. Changing corruption or target selection should be deliberate. Preserve the reference and corrupted maps and metadata along with results. The controlled batch design, manifest and aggregation are future steps; do not treat the example trials as research findings.
+
+[Results and CSV schemas](09-results.md) | [API reference](11-api-reference.md)

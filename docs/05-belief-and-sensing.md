@@ -2,24 +2,22 @@
 
 [Documentation home](README.md)
 
-## Detection model
+## What a sensor observation means
 
-`simulation/detection_model.py` contains `DetectionModel`, `BeliefMap`, and `explicit_update`. The sensor observes one cell at a time, has no false positives, and independently detects with probability P_D only when the UAV occupies the true target cell. A different cell always produces a miss. The default P_D is 0.8, an illustrative setting.
-
-`observation.py` calls the sensor and records an `ObservationEvent` in state. It returns `ObservationResult` containing the sensor's P_D, not the true location-dependent probability recorded privately for evaluation. This distinction prevents hidden target information from leaking into belief updates.
+The sensor observes one cell at a time. If that cell contains the hidden target, detection succeeds with probability `P_D` (default .8); otherwise the sensor always misses. There are no false positives. Actual observations are recorded by `observation.py` as immutable events. The belief update receives the sensor's configured P_D, not the privileged location-dependent probability of that event.
 
 ## Bayesian update after a miss
 
-For a normalized belief b and observation at cell c, the likelihood is 1-P_D at c and 1 elsewhere. The normalization constant is Z = 1 - P_D*b(c). The posterior is:
+Suppose the current probability of the observed cell c is b(c). The likelihood of a miss is `1 - P_D` at c and 1 everywhere else. The normalization constant is `Z = 1 - P_D * b(c)`.
 
-- b_new(c) = b(c)*(1-P_D)/Z
-- b_new(x) = b(x)/Z for x != c
+- Observed cell: `b_new(c) = b(c) * (1 - P_D) / Z`.
+- All other cells: `b_new(x) = b(x) / Z`.
 
-For example, starting with `[0.6, 0.4]` and observing the first cell without detection at P_D=0.8 gives weights `[0.12, 0.4]`, total 0.52 and posterior `[0.230769, 0.769231]`. This does not mean the other cell was directly observed; its relative probability increased.
+Example: a two-cell map `[0.6, 0.4]` with a miss in the first cell and P_D=.8 becomes unnormalized `[0.12, 0.4]`. Dividing by .52 gives approximately `[0.230769, 0.769231]`. The second cell's relative probability increases without being observed directly.
 
 ## Lazy normalization
 
-A naive implementation normalizes the whole grid after every miss. `explicit_update` provides that reference implementation. `BeliefMap` instead stores unnormalized weights w, a running sum S and optional cached region sums W(R). Initially S is approximately 1.
+`BeliefMap` in `simulation/detection_model.py` avoids normalizing the entire map after every observation. It stores weights `w`, total mass `S`, and cached regional sums `W`.
 
 ```text
 old = w[c]
@@ -29,25 +27,25 @@ S = S - removed
 W(region_of_c) = W(region_of_c) - removed
 ```
 
-A cell probability is w[c]/S; region probability is W(R)/S. Ordinary updates are O(1), full-map materialization and reconciliation are O(N), and reading all cached regional probabilities is O(K) for K regions. Reconciliation occurs by default every 4096 updates, also on fragile subtraction; very small total weights are rescaled (default threshold 1e-100). These safeguards mean not every update is constant-time. Impossible misses raise `ImpossibleObservationError` and preserve the preceding consistent posterior.
+Cell and regional probabilities are their weights divided by S. Ordinary updates and single-cell probability reads cost O(1); reading all R regional masses costs O(R). Full normalization costs O(N) for N cells. Reconciliation defaults to every 4096 updates, also on fragile subtraction; tiny total weights may be rescaled (default threshold 1e-100). These safeguards mean not every update is constant-time. An impossible miss raises `ImpossibleObservationError` without replacing the preceding consistent posterior.
 
 ```python
 import numpy as np
 from adaptive_uav_sar.simulation.detection_model import BeliefMap, explicit_update
-prior = np.array([[0.6, 0.4]])
+prior = np.array([[.6, .4]])
 belief = BeliefMap(prior, region_ids=np.array([[0, 1]]))
-z = belief.update_failure((0, 0), 0.8)
-print(z, belief.normalized_map(), belief.region_probabilities())
-np.testing.assert_allclose(belief.normalized_map(), explicit_update(prior, (0, 0), 0.8))
+belief.update_failure((0, 0), .8)
+print(belief.normalized_map(), belief.region_probabilities())
+np.testing.assert_allclose(belief.normalized_map(), explicit_update(prior, (0, 0), .8))
 ```
 
-## Integration and snapshot timing
-
-`belief_map_updating/belief_integration.py` exposes `observe_and_update`. It performs exactly one sensor attempt, updates if the observation is negative, the policy enables updates, the cell is target-valid and the phase permits updating, then records any due interval snapshot. Do not call `observe` separately before this wrapper or the sensor will be sampled twice. Fixed strategies still sense. A hit terminates the mission without collapsing the operational belief to a point mass. An impossible miss remains in the observation log but does not produce a successful update.
+`observe_and_update` in `belief_map_updating/belief_integration.py` performs one sensor attempt, then an eligible miss update and any due interval snapshot. Updates require an adaptive policy, target-valid cell and permitted phase. Do not call `observe` immediately before this wrapper; that would sample twice. Fixed and conventional policies still sense. A hit stops the episode; it does not collapse the operational belief to a point mass. A physically recorded impossible miss is retained even though no successful update is made.
 
 ## Probability support
 
-`simulation/probability_support.py` masks and normalizes a copy of the prior. Cutoff removes strictly positive probabilities below tau and distributes the removed mass equally among surviving positive cells. Floor assigns a total epsilon to valid zero cells, divided equally, and scales existing positive probabilities by 1-epsilon. Invalid cells remain zero. If no zero cells exist, floor does nothing. Cutoff and floor are off by default in `preprocess_prior`; its default order is cutoff then floor. The simulator only integrates the floor, once at initialization; cutoff is a separate utility, not a runner option.
+Negative observations cannot turn a mathematically zero prior weight into positive mass. `apply_probability_floor` assigns total epsilon to valid zero cells, dividing equally and scaling existing positive mass by `1-epsilon`. If no valid zero cells exist, it does nothing. Invalid cells remain zero. Floor is applied once at state initialization for S5/S7 in the runner.
+
+The separate cutoff utility removes strictly positive probabilities below tau and distributes that mass equally among surviving positive cells. `preprocess_prior` defaults to cutoff then floor, with both disabled by default. Cutoff is not currently a CLI runner option.
 
 ```python
 import numpy as np
@@ -56,12 +54,34 @@ prior = np.array([[.01, .09], [.30, .60]])
 print(preprocess_prior(prior, tau=.10, epsilon=.01))
 ```
 
+## Two independent kinds of belief logging
+
+| Type | Content | Timing |
+|---|---|---|
+| `belief_history` | Full normalized arrays plus progress | Initial, after enabled sweeps/intervals, final |
+| `belief_checkpoints` | Scalar target probability, regional mass/rank, progress and optional entropy | Initial after flooring, completed sweeps, final |
+
+`BeliefCheckpoint` is frozen. It stores `reason`, `observation_count`, `completed_sweeps`, `total_distance`, `bayesian_update_count`, `target_cell_probability`, `target_region_probability`, `target_region_rank`, and `entropy_bits`. Separate initial, sweep and final records are retained even when distances coincide. Compact logging does not add interval checkpoints.
+
+Regional rank is `1 + number of regions with strictly higher mass`. Ties get the same minimum rank, e.g. 1, 2, 2, 4. All regions, including inaccessible and zero-mass regions, participate. This is a diagnostic ranking, not the policy's tie-breaking order.
+
+Entropy is Shannon entropy in bits: `-sum(p * log2(p))` over positive probabilities. It requires O(N) posterior processing, so it is off by default. Without entropy, compact diagnostics read cached masses and the target cell without materializing another full map. With checkpoints disabled, no entropy checkpoints are calculated. A 100 by 100 float64 snapshot holds 80,000 bytes of array data alone; compact records avoid this per-snapshot array allocation.
+
+```python
+from adaptive_uav_sar.simulation.config import SimulationConfig
+config = SimulationConfig(regions_per_axis=5, snapshot_after_sweep=False,
+                          belief_snapshot_interval=None, log_belief_checkpoints=True,
+                          log_belief_entropy=False)
+```
+
+S6's uniform belief is an implementation placeholder, not information used in decisions. Its recorded belief measurements are marked non-operational by the runner and should be excluded from belief-learning analyses.
+
 ## Earlier regional experiment
 
-`belief_map_updating/bayesian_updating.py` is a separate exploratory script. It applies region-level negative observations, supports greedy/manual/sequential schedules and generates history, CSV, configuration and GIF files. It has no physical UAV motion, sampled hits or distance budget. Its region IDs are tuple coordinates, unlike the integer IDs in the main simulator. Do not use it as the current simulation belief engine.
+`belief_map_updating/bayesian_updating.py` is a standalone exploratory experiment with region-level negative observations, greedy/manual/sequential schedules and CSV/GIF output. It has no physical UAV trajectory, sampled hits or distance budget. Its tuple region IDs differ from the main engine's integer IDs.
 
 ```bash
 python -m adaptive_uav_sar.belief_map_updating.bayesian_updating
 ```
 
-Configure its `main()` before running; defaults save into its adjacent `results/` folder and open a plot. Its Gaussian helper differs from the runner's fixed two-hotspot map.
+Check its `main()` settings before running; it can open a plot and save results. The current closed-loop engine uses `BeliefMap` and `observe_and_update`, not this older region-level script.

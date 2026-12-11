@@ -1,8 +1,8 @@
 # Game Plan 2 - Phase 6: Experimental design
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
-**Date:** 2026-12-10  
-**Status:** Part 1 (Steps 6.1-6.5) approved; Step 6.6 design approved and strategy/tests authored, runtime validation pending; experimental execution pending.
+**Date:** 2026-12-11  
+**Status:** Steps 6.1-6.5 approved; Steps 6.6-6.7 implemented and locally validated (547 passing tests). Step 6.8 is next; experimental execution pending.
 
 ## 1. Research objective and scope
 
@@ -103,7 +103,7 @@ Use the existing simulator movement, sensing, termination and Bayesian update ru
 | S6 | No spatial prior used for decisions | Conventional fixed boustrophedon region order, cycling | No | Off |
 | S7 | Corrupted q | Fixed ranked cycling | No | E0-E3 as applicable |
 
-S6 is implemented as a standalone strategy (runtime validation pending) but not yet wired into the trial runner. See the approved Step 6.6 implementation conventions in Section 9. S1 is a correct-prior reference, not a globally optimal upper bound.
+S6 is implemented, integrated into the trial runner, and locally validated. See the approved Step 6.6 implementation conventions in Section 9. S1 is a correct-prior reference, not a globally optimal upper bound.
 
 ### 5.2 Experimental groups
 
@@ -228,7 +228,7 @@ Join manifest labels to source episode results when aggregating; use requested s
 | 6.4 | Controls and repetitions | Approved |
 | 6.5 | Metrics and schemas | Approved |
 | 6.6 | Implement S6 conventional coverage and tests | Complete; 411 local tests passed |
-| 6.7 | Extend trial runner for explicit targets, S6, reusable map preparation and required diagnostics | Pending |
+| 6.7 | Extend trial runner for explicit targets, S6, reusable map preparation and required diagnostics | Complete; 547 local tests passed |
 | 6.8 | Implement deterministic target selection and map metrics | Pending |
 | 6.9 | Generate experiment configuration matrix, manifest and verified deduplication | Pending |
 | 6.10 | Batch runner, parallel/resume support, exports and unit tests | Pending |
@@ -369,3 +369,8 @@ Rows preserve strategy order and chronological record order; coincident checkpoi
 ### Validation status
 
 Step 6.7.4 full local regression passed: 525 tests in 7.638 seconds, zero failures/errors (`regression_step6_7_4.txt`). Step 6.7.5 implementation has been authored. All three delivered Python files passed compilation. Ten standalone serialization tests passed against the actual checkpoint and visit dataclasses, using small serialization fixtures. Twelve real simulator/runner integration tests are authored but have not been executed in this environment; repository cloning failed due to DNS restrictions and the mounted source set lacks simulator dependencies. No end-to-end experimental trial or full regression is claimed. Expected local full regression count is 547 (525 + 22), pending validation.
+
+
+### Step 6.7.5 local validation closure (2026-12-11)
+
+User-provided `regression_step6_7_5.txt` reports 547 tests in 7.074 seconds, OK, with zero failures or errors. All 22 new export tests passed, including 12 real simulator/runner integration tests. The CLI errors printed during argument-validation tests are expected; Matplotlib pending deprecation warnings are non-blocking. The regression includes real small CLI exports, but separate manual seven-strategy smoke-trial files were not supplied. No pilot experiment results are claimed. Steps 6.6 and 6.7 are closed for workflow progression. Next: Step 6.8, deterministic target selection and map metrics, implementing the approved Sections 2, 3 and 6.2 above. Specify unresolved percentile, tie, region-preference and null-handling details before coding; do not alter approved scenario predicates. Defer global episode identifiers, manifest and deduplication to 6.9 and batch execution to 6.10.

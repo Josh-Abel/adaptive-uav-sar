@@ -2,26 +2,49 @@
 
 [Documentation home](README.md)
 
-## Configuration and state
+The engine runs one episode. It accepts a normalized prior and explicit target, and returns a finished result. It does not create corruptions or select experimental targets.
 
-`simulation/config.py` defines the frozen `SimulationConfig`. Its defaults are budget 20,000 cell units, center start, 10 regions per axis, lawnmower sweep, transit sensing and transit updates enabled, invalid cells not automatically obstacles, floor 0, sensor seed 42, no interval snapshots, and sweep snapshots enabled. CLI defaults differ for region count (5) and sensor seed (44).
+## Configuration
 
-`simulation/state.py` creates a fresh mutable `SimulationState` for each episode. It requires a finite nonnegative normalized 2D prior, a valid target position and shape-compatible Boolean masks. It copies the arrays, applies the configured floor once, makes initial maps and masks read-only, and initializes cached regional probabilities. Coordinates are `(row, column)`, with row 0 at the top.
+`simulation/config.py` defines the frozen `SimulationConfig`.
 
-| State member | Meaning |
-| --- | --- |
-| `position` | Current UAV cell |
-| `distance_traveled`, `remaining_budget` | Recorded physical cost and derived unspent budget |
-| `current_region` | Selected region, or None at decision boundaries |
-| `regions_started`, `regions_completed` | Selection and completed coverage history |
-| `movements`, `observations` | Actual events, not planned routes |
-| `belief_map` | Mutable lazy posterior |
-| `current_belief` | Newly materialized normalized array; editing it does not modify state |
-| `belief_history` | Optional read-only normalized snapshots |
+| Setting | Python default | Meaning |
+|---|---|---|
+| `search_budget` | 20000.0 | Travel budget in cell units |
+| `start_position` | None | Center cell unless explicitly set |
+| `regions_per_axis` | 10 | Number of regions along each axis |
+| `sweep_pattern` | lawnmower | Supported local coverage pattern |
+| `detect_during_transit` | True | Sense along transit |
+| `update_belief_during_transit` | True | Allow eligible transit updates |
+| `invalid_cells_as_obstacles` | False | Intersect flight mask with target-valid mask |
+| `probability_floor` | 0.0 | Total mass assigned to zero support at initialization |
+| `random_seed` | 42 | Sensor RNG seed |
+| `belief_snapshot_interval` | None | Full snapshot every k observations, if set |
+| `snapshot_after_sweep` | True | Full map after every completed sweep |
+| `log_belief_checkpoints` | True | Compact initial/sweep/final records |
+| `log_belief_entropy` | False | Calculate Shannon entropy at compact checkpoints |
 
-## Regions and sweeps
+The CLI uses five regions per axis and sensor seed 44 by default. Transit updating requires transit sensing. The runner requires the config floor to be zero and sets it separately for S5/S7.
 
-`region_sweep.py` partitions a grid into m by m rectangular regions with row-major IDs. Bounds are half-open, like NumPy slices. Remainder cells go to the first regions along each axis; sizes can differ by one. Regional probability is a sum, not a mean.
+## State
+
+`SimulationState` is created anew for each episode. Coordinates are zero-based `(row, column)` pairs. State validates a finite nonnegative normalized 2D prior and independent Boolean masks. The actual target must be target-valid, but may be unreachable or have zero prior mass. The UAV start must be traversable. The initial prior and masks are copied, the optional floor is applied once, and cached region probabilities are initialized.
+
+| Member | Purpose |
+|---|---|
+| `position`, `distance_traveled`, `remaining_budget` | Current physical state and budget |
+| `current_region` | Active selected region or None |
+| `regions_started`, `regions_completed` | Ordered selection and completion IDs |
+| `movements`, `observations` | Actual physical events |
+| `belief_map`, `current_belief` | Lazy posterior and materialized normalized copy |
+| `belief_history`, `belief_checkpoints` | Full snapshots and independent compact records |
+| `region_history` | Completed/interrupted region visit records |
+
+Do not pass state to a search policy. The policy receives only a restricted `StrategyView`.
+
+## Regions and local sweeps
+
+`partition_regions` divides a map into m by m regions with row-major IDs and half-open NumPy-style bounds. The first regions on each axis receive remainder cells, so sizes can differ by one. Probability mass is a sum over the region, not a mean.
 
 ```python
 from adaptive_uav_sar.simulation.region_sweep import partition_regions, generate_sweep_path
@@ -30,13 +53,13 @@ print(regions[0].shape)  # (3, 4)
 print(generate_sweep_path(regions[0]))
 ```
 
-The lawnmower path traverses alternating rows, starting at the top-left cell. Entry sensing is separate from movement. Subsequent open-grid sweep steps cost one cell unit each.
+The open-grid lawnmower alternates direction each row. It starts at the top-left entry, senses there, then takes unit-cost axial steps. Sensing the entry does not require an extra movement.
 
-## Transit and pathfinding
+## Transit and obstacles
 
-`movement.py` plans and executes steps. Open-grid transit uses a continuous Euclidean straight line with sampled neighboring observation cells (ceiling discretization, falling back to the lower cell at the boundary). Costs are portions of the continuous line length, not the length of the snapped staircase. The start is excluded and destination included in the planned route.
+Open-grid transit follows a continuous Euclidean straight line with discretized observation cells. The ceiling rule chooses the upper indexed cell when possible, falling back at the boundary. Recorded costs are portions of the continuous line length, not the length of a snapped staircase. The path excludes the start and includes the destination.
 
-`pathfinding.py` supplies BFS reachability and deterministic A* routing when any UAV cell is blocked. Eight-connected movement costs 1 axially and sqrt(2) diagonally. Diagonal corner cutting is prohibited; both side cells must be traversable. A* uses octile distance, returns an empty list when already at destination and None when no route exists. The planner does not mutate state.
+When obstacles exist, `pathfinding.py` uses BFS reachability and deterministic A*. Axial movement costs 1, diagonal movement costs sqrt(2), and diagonal corner cutting is prohibited. The octile heuristic matches this movement model. A* returns an empty path for an identical start/end or None for no route.
 
 ```python
 import numpy as np
@@ -48,29 +71,29 @@ print([step.end for step in steps])
 print(reachable_cells((1, 1), mask).sum())
 ```
 
-`execute_step` checks adjacency through `MovementStep`, current position, boundaries, collisions, budget and detection status. It refuses unaffordable steps rather than moving partially. No sensing occurs inside movement execution.
+The simulator computes accessible regions from the reachable component. If a nominal entry is blocked or disconnected, it uses the first reachable lawnmower cell. A* may detour outside a region during its sweep. All actual travel consumes budget; incidental observations within the region count toward coverage. Observations of target-invalid but traversable cells count toward physical coverage, not target-valid coverage metrics. A sweep completes only when all required reachable cells have been observed.
 
-## Obstacles and coverage
+`execute_step` refuses unaffordable steps rather than moving partially. Movement execution never samples the sensor itself.
 
-The simulator computes the reachable component once. Regions with no reachable cells are ineligible. A blocked nominal entry is replaced by the first reachable cell in lawnmower order. During obstacle-aware sweeping, A* routes between required cells and may leave the region. Cells observed incidentally within the region count toward coverage, and planned destinations already covered can be skipped. Physical revisits still generate observations. All detour movement counts toward the budget.
+## Lifecycle and region visits
 
-A sweep completes only after every required reachable cell in the region was actually observed. An observation on a target-invalid but reachable cell still counts toward physical sweep completion, but not target-valid coverage metrics.
+The simulator resets the policy, obtains the next accessible region and calls `state.start_region`. This records the zero-based selection index, current distance and cached regional mass. Transit may stop early. After reaching the planned sweep entry, `state.record_region_entry()` records arrival before sensing. `complete_region()` finalizes a fully observed sweep. `record_final_belief()` finalizes an interrupted visit as well as any required final belief logging.
 
-## Simulator lifecycle
+A visit's entry distance is None if planned entry was not reached. Incidental physical entry into a region is a different event, derived from actual movement and initial occupancy. For example, a UAV may traverse the target region without selecting it.
 
-`simulator.py` creates state, regions, reachability and a seeded sensor RNG; resets the policy; then selects, transits and sweeps repeatedly. A first occupancy observation may occur before transit. Entry is sensed once as a sweep observation even if the last transit step exhausted the budget. A hit on the last required cell completes the region before termination. The policy is consulted only at decision boundaries, not after every miss.
+Initial occupancy may be sensed before transit. A shared transit/sweep entry is sensed once, even if arrival uses the remaining budget. A hit on the final required cell can complete a sweep. The no-progress guard prevents repeated free sensing at the same already-observed one-cell occupancy; a rejected selection is not a started visit.
 
 | Termination | Meaning |
-| --- | --- |
+|---|---|
 | `detected` | Sensor found the target |
-| `budget_exhausted` | Budget is zero or next required move cannot be afforded |
-| `impossible_observation` | A miss has zero likelihood under current belief; last consistent posterior retained |
-| `no_progress` | Repeated one-cell sweep at the same already-sensed occupancy would cost no distance |
-| `route_failure` | Transit/sweep route fails or actual coverage is incomplete |
+| `budget_exhausted` | Zero remaining budget or unaffordable next movement |
+| `impossible_observation` | Miss has zero likelihood; previous consistent posterior retained |
+| `no_progress` | Repeated free sensing would prevent progress |
+| `route_failure` | Route planning/execution or required coverage failed |
 
-Invalid API inputs and invalid policy decisions generally raise exceptions rather than producing a termination result. Final snapshots are saved if belief logging is enabled.
+Invalid inputs and invalid policy selections generally raise exceptions rather than producing a simulated termination. [Results](09-results.md) distinguishes termination reasons from research failure classes.
 
-## Minimal direct episode
+## Run the engine directly
 
 ```python
 import numpy as np
@@ -81,8 +104,10 @@ from adaptive_uav_sar.search_strategies.adaptive_greedy import AdaptiveGreedyStr
 
 prior = np.full((4, 4), 1 / 16)
 config = SimulationConfig(regions_per_axis=2, search_budget=20)
-result = Simulator(config, DetectionModel(0.8), AdaptiveGreedyStrategy()).run(prior, (0, 0))
+result = Simulator(config, DetectionModel(.8), AdaptiveGreedyStrategy()).run(prior, (0, 0))
 print(result.summary())
+for visit in result.region_history:
+    print(visit)
 ```
 
-Unlike `run_trial`, this API accepts an explicit target and does not generate corruption. Use it for controlled debugging.
+Use this for debugging a single policy. For matched experimental conditions, use the [runner](08-runner.md).

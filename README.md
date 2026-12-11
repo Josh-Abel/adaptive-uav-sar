@@ -1,197 +1,143 @@
 # Adaptive UAV Search and Rescue
 
-A modular Python simulator for investigating how UAV search strategies recover
-from inaccurate prior probability maps in wilderness search and rescue (SAR).
+A modular Python simulator for studying how drone search strategies recover from inaccurate initial probability maps in wilderness search and rescue (SAR). This research is conducted with Prof. Franz Kurfess.
 
-The central research question is whether sequential Bayesian belief updating
-can improve search performance when the initial estimate of a missing person's
-location is wrong.
-
-The project originated from experiments developed alongside
-[SAREnv](https://github.com/namurproject/SAREnv). The core synthetic simulator
-runs independently; the optional environment-inspection helper integrates
-with SAREnv datasets.
+Imagine a drone receives a map of likely locations for a missing person. The map may be wrong. Can updating it after unsuccessful searches help the drone find the person within its travel budget?
 
 ## How it works
 
-The environment is a two-dimensional grid containing a stationary hidden target.
-The UAV searches regions using a configurable distance budget and an imperfect
-single-cell detection model.
-
 ```mermaid
-flowchart TD
-    A[Ground truth and environment masks] --> B[Sample hidden target]
-    A --> C[Prepare initial belief]
-    B --> D[Initialize simulator]
-    C --> D
-    D --> E[Select region]
-    E --> F[Transit and sweep]
-    F --> G[Observe and update belief if enabled]
-    G --> H{Episode finished?}
-    H -->|No, sweep complete| E
-    H -->|Yes| I[Results and visualizations]
+flowchart LR
+    T[Ground truth and masks] --> P[Prepare scenario]
+    P --> H[Choose hidden target]
+    P --> B[Choose initial belief]
+    H --> S[Simulator]
+    B --> S
+    S --> R[Select region]
+    R --> M[Fly and sweep]
+    M --> O[Sense and update if enabled]
+    O -->|Completed sweep| R
+    O -->|Termination| X[Results and exports]
 ```
 
-Observations and eligible belief updates occur throughout movement and coverage.
-The strategy selects a new region only after completing a sweep. The search
-ends on detection, budget exhaustion, or another explicit termination condition.
-Search policies receive a restricted view of the simulation, without access to
-the hidden target.
+The grid contains one stationary target. The UAV selects a region, travels there and sweeps it. Adaptive policies update their probability map after eligible misses; policies choose the next region only at sweep boundaries. The hidden target is available to the simulator and evaluation code, not the search policy.
 
-For the complete module dependency diagram, UML class diagram and episode
-sequence diagram, see [System architecture](docs/03-architecture.md).
+## Get started
 
-## Current capabilities
-
-- Single-UAV closed-loop search with lawnmower region coverage.
-- Fixed-ranked and adaptive-greedy region selection.
-- Sequential Bayesian updates with lazy normalization and cached regional masses.
-- Spatial displacement, incorrect confidence and incorrect relative weighting
-  of prior probability maps.
-- Optional probability flooring for valid cells with zero initial probability.
-- Independent target-validity and UAV-traversability masks, A* routing and
-  obstacle-aware coverage.
-- Reproducible matched trials, scalar metrics, diagnostic plots and animations.
-
-### Implemented experimental strategies
-
-| Strategy | Initial belief | Region selection | Bayesian updates |
-|---|---|---|---|
-| S1 | Ground truth distribution | Adaptive greedy | Yes |
-| S2 | Corrupted prior | Fixed ranked | No |
-| S3 | Corrupted prior | Adaptive greedy | Yes |
-| S4 | Uniform over target-valid cells | Adaptive greedy | Yes |
-| S5 | Corrupted prior with flooring | Adaptive greedy | Yes |
-| S7 | Corrupted prior with flooring | Fixed ranked | No |
-
-S1 uses the correct distribution, not knowledge of the sampled target location.
-S6 is not implemented in the current runner.
-
-See [Search strategies](docs/06-strategies.md) for the policy definitions and
-comparison rationale.
-
-## Getting started
-
-Python 3.10 or newer is required. Run the following commands from the repository
-root.
+Use Python 3.10 or newer. From the repository root (macOS/Linux):
 
 ```bash
+python3 --version
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-For optional analysis helpers:
+If `python3` is older than 3.10, use an installed newer interpreter, such as `python3.11`, to create the environment. For additional analysis dependencies use `python -m pip install -e ".[analysis]"`.
 
-```bash
-python -m pip install -e ".[analysis]"
-```
-
-### Run a simulation
-
-Compare S1, S2 and S3 under the same sampled target, environment and sensor settings:
+### Run a small comparison
 
 ```bash
 python -m adaptive_uav_sar.run_simulation \
-  --size 100 \
-  --strategies S1 S2 S3 \
-  --corruption spatial_displacement \
-  --alpha 0.5 \
-  --output-dir results/demo
+  --size 40 --regions 4 --budget 1500 \
+  --strategies S2 S3 --alpha 0.5
 ```
 
-The installed `adaptive-uav-sar` command can also be used in place of
-`python -m adaptive_uav_sar.run_simulation`.
+S2 and S3 start from the same corrupted map and search for the same target. S2 keeps its prior fixed, while S3 updates it. The terminal shows each episode's outcome.
 
-### Generate plots
+### Save plots for a detailed inspection
 
 ```bash
 python -m adaptive_uav_sar.run_simulation \
-  --size 100 \
-  --strategies S1 S2 S3 S4 S5 S7 \
-  --output-dir results/comparison \
+  --size 40 --regions 4 --budget 1500 \
+  --strategies S1 S2 S3 S4 S5 S6 S7 \
+  --output-dir results/visual_trial \
   --plots overview belief-evolution diagnostics comparison
 ```
 
-Each output directory must be new. The runner saves `summary.csv`,
-`metadata.json` and `scenario_maps.npz`, plus requested plots in a `plots/`
-subdirectory. Add `animation` to `--plots` to export GIFs.
-
-To see all available settings:
+### Save compact research data
 
 ```bash
-python -m adaptive_uav_sar.run_simulation --help
+python -m adaptive_uav_sar.run_simulation \
+  --size 40 --regions 4 --budget 1500 \
+  --strategies S1 S2 S3 S4 S5 S6 S7 \
+  --target-position 30 30 --sensor-seed 1000 \
+  --no-sweep-snapshots --export-histories \
+  --output-dir results/compact_trial
 ```
 
-See the [quickstart](docs/02-quickstart.md) and
-[runner reference](docs/08-runner.md) for more examples.
+The compact run retains scalar checkpoints and region visits without saving full posterior snapshots. Output directories must be new. Default exports are `summary.csv`, `metadata.json` and `scenario_maps.npz`. `--export-histories` adds `belief_diagnostics.csv` and `region_history.csv`. The installed `adaptive-uav-sar` command is equivalent to the module command.
 
-### Run the tests
+## Implemented strategies
 
-```bash
-python -m unittest discover -s unittests -v
-```
+| ID | Initial belief | Region selection | Updates |
+|---|---|---|---|
+| S1 | Correct distribution | Adaptive greedy | Yes |
+| S2 | Corrupted | Fixed ranked | No |
+| S3 | Corrupted | Adaptive greedy | Yes |
+| S4 | Uniform | Adaptive greedy | Yes |
+| S5 | Corrupted, optional floor | Adaptive greedy | Yes |
+| S6 | Uniform placeholder | Geometric coverage | No |
+| S7 | Corrupted, optional floor | Fixed ranked | No |
+
+S1 does not know the actual target location and is not a globally optimal policy. S6 ignores the placeholder map when selecting regions. See [strategies](docs/06-strategies.md).
 
 ## Documentation
 
-Start with the project overview if you are new to the codebase.
+Start with the [overview](docs/01-overview.md), then follow the [quickstart](docs/02-quickstart.md).
 
-| Document | Description |
+| Page | Contents |
 |---|---|
-| [Project overview](docs/01-overview.md) | Beginner-friendly explanation of the complete system |
-| [Quickstart](docs/02-quickstart.md) | Setup and runnable examples |
-| [System architecture](docs/03-architecture.md) | Module connections, UML and sequence diagrams |
-| [Simulation engine](docs/04-simulation.md) | State, movement, coverage and pathfinding |
-| [Belief and sensing](docs/05-belief-and-sensing.md) | Detection, Bayesian updates and probability support |
-| [Search strategies](docs/06-strategies.md) | Policy interfaces and experimental strategies |
-| [Scenarios and corruption](docs/07-scenarios.md) | Ground truth, corruption and environment masks |
-| [Experiment runner](docs/08-runner.md) | Command-line options and trial preparation |
-| [Results and visualization](docs/09-results.md) | Metrics, plots and animations |
-| [Development](docs/10-development.md) | Testing, limitations and extensions |
-| [API reference](docs/11-api-reference.md) | Classes and functions |
+| [01 - Overview](docs/01-overview.md) | Entire system in plain language |
+| [02 - Quickstart](docs/02-quickstart.md) | Installation and runnable examples |
+| [03 - Architecture](docs/03-architecture.md) | Module connections, UML and sequence diagrams |
+| [04 - Simulation](docs/04-simulation.md) | State, movement, sensing and coverage |
+| [05 - Belief and sensing](docs/05-belief-and-sensing.md) | Bayesian updates, floor and checkpoints |
+| [06 - Strategies](docs/06-strategies.md) | Seven experimental conditions |
+| [07 - Scenarios](docs/07-scenarios.md) | Maps, corruption, masks and reusable preparation |
+| [08 - Runner](docs/08-runner.md) | CLI, Python API and saved files |
+| [09 - Results](docs/09-results.md) | Recovery metrics, failure classes and plots |
+| [10 - Development](docs/10-development.md) | Tests and extension points |
+| [11 - API reference](docs/11-api-reference.md) | Classes, functions and signatures |
 
-[Full documentation index](docs/README.md)
+[Documentation index](docs/README.md)
 
 ## Repository structure
 
 ```text
 adaptive-uav-sar/
-├── README.md
-├── pyproject.toml
-├── docs/
-├── SAR-research-gameplans/
-│   ├── GamePlan1/
-│   └── GamePlan2/
-├── adaptive_uav_sar/
-│   ├── run_simulation.py
-│   ├── inspect_environment.py
-│   ├── plot_my_results.py
-│   ├── simulation/
-│   ├── search_strategies/
-│   ├── belief_map_updating/
-│   ├── heatmap_corruption/
-│   ├── plots/
-│   └── benchmarks/
-└── unittests/
+    README.md
+    pyproject.toml
+    docs/
+    SAR-research-gameplans/GamePlan1/
+    SAR-research-gameplans/GamePlan2/
+    adaptive_uav_sar/
+        run_simulation.py
+        scenario_preparation.py
+        experiment_exports.py
+        simulation/
+        search_strategies/
+        belief_map_updating/
+        heatmap_corruption/
+        plots/
+        benchmarks/
+        inspect_environment.py
+        plot_my_results.py
+    unittests/
 ```
 
-The `docs/` directory describes the software. The `SAR-research-gameplans/`
-directory contains research plans, assumptions, methodology and implementation
-progress. Generated experiment results and plots are intended to remain outside Git.
+The synthetic simulator runs independently of [SAREnv](https://github.com/namurproject/SAREnv), which was used in earlier exploratory work. Optional environment inspection may need SAREnv data. Keep generated results outside Git.
 
-## Research status
+## Tests and research status
 
-Phase 4 of Game Plan 2 (closed-loop simulator implementation) is complete.
-The current system provides a foundation for controlled comparisons of search
-strategies under different prior-map errors and sensing conditions. The simulator
-currently uses a single UAV and heuristic region-selection policies. Reinforcement
-learning, hierarchical reinforcement learning and multi-UAV coordination are
-potential extensions, rather than implemented capabilities.
+```bash
+python -m unittest discover -s unittests -p 'test_*.py' -v
+```
 
-See [implementation progress](SAR-research-gameplans/GamePlan2/implementation_progress.md)
-and [simulation assumptions](SAR-research-gameplans/GamePlan2/simulation_assumptions.md)
-for the research context.
+At the end of Game Plan 2 Step 6.7.5, the full local suite passed **547 tests in 7.074 seconds** (zero failures or errors). The individual-episode experimental infrastructure is complete. Deterministic experimental target selection and expanded map metrics (6.8), manifests (6.9), batch execution and the research experiments themselves remain future work. No trained RL/HRL policy or multi-UAV coordination is implemented.
+
+Research decisions: [experimental design](SAR-research-gameplans/GamePlan2/experimental_design.md), [implementation progress](SAR-research-gameplans/GamePlan2/implementation_progress.md), [simulation assumptions](SAR-research-gameplans/GamePlan2/simulation_assumptions.md).
 
 ## License
 

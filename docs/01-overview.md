@@ -2,54 +2,64 @@
 
 [Documentation home](README.md) | [Next: Quickstart](02-quickstart.md)
 
-## What problem are we studying?
+## What are we trying to learn?
 
-Imagine a drone searching for a missing person. Before flying, it receives a probability map that says where the person is likely to be. That map might be wrong. The goal is to study how a search can recover from an inaccurate initial estimate by learning from unsuccessful observations.
+A drone searching for a missing person often begins with incomplete information. A probability map tells it which locations seem most promising. If that map is inaccurate, the drone may spend its limited flight budget searching the wrong areas.
 
-The simulator is a controlled, synthetic experiment: one UAV, a stationary target, a two-dimensional grid and a finite travel budget. It does not currently train a machine learning model or control a real drone.
+Our question is whether the drone can recover from those errors by updating its map as it searches. We use a synthetic environment so we can control the map error, the target location and the sensor accuracy, and compare different strategies fairly.
 
-## The three maps
+## The whole setup
 
-- **Ground truth distribution:** the experiment's actual distribution of possible target locations. One target is sampled from it.
-- **Initial belief:** what the UAV is told about the target before searching. It may be correct, corrupted or uniform.
-- **Current belief:** the UAV's operational probability map after eligible observations. Fixed strategies leave it unchanged.
+Think of a grid of 100 by 100 cells, split into 25 rectangular search regions (5 by 5). A stationary person occupies one cell. The drone begins at the center by default. It has a travel budget, measured in cell units, and a sensor that may miss the person even when it observes the correct cell.
 
-A probability map contains nonnegative numbers that sum to one. A zero probability does not automatically mean the drone cannot fly there.
+Three maps have different jobs:
 
-## How one search works
+| Map | What it represents |
+|---|---|
+| Ground truth | The reference distribution from which a target can be sampled. It is known to the experiment, not directly revealed to all policies. |
+| Initial belief | What the drone is told before it searches. This can be the correct distribution, a corrupted map or a uniform map. |
+| Current belief | The operational distribution after eligible Bayesian updates. Fixed policies keep this unchanged. |
 
-1. Generate a ground truth distribution and sample a hidden target.
-2. Corrupt the distribution to simulate incorrect information.
-3. Divide the grid into rectangular regions and place the UAV at its starting cell.
-4. Choose a region using the search policy.
-5. Fly to the region and sweep it in a back-and-forth lawnmower pattern.
-6. At each enabled observation, try to detect the target. If it is not detected, adaptive policies update their belief immediately.
-7. After a completed sweep, choose another region. Repeat until detection or another termination condition.
-8. Record results and optionally visualize the search.
+The actual target is one coordinate, not the ground truth distribution. The experiment can sample it from the distribution or explicitly specify it. A valid cell with zero belief can still contain the target. Physical obstacles are represented by a separate mask.
 
-The feedback from sensing to belief to the next decision makes this a **closed-loop** search for the adaptive strategies. The fixed policy is the comparison baseline.
+## Follow one episode
 
 ```mermaid
-flowchart LR
-    T[Ground truth] --> C[Corrupted prior]
-    T --> H[Hidden target]
-    C --> B[Belief]
-    B --> P[Select region]
-    P --> M[Fly and sweep]
-    H --> O[Sensor]
-    M --> O
-    O -->|Miss: adaptive policy| B
-    O -->|Hit or termination| R[Results]
+flowchart TD
+    A[Prepare reusable maps and masks] --> B[Choose target and strategy]
+    B --> C[Initialize episode state]
+    C --> D[Select region]
+    D --> E[Travel to entry]
+    E --> F[Sweep and sense]
+    F --> G{Terminate?}
+    G -->|No, sweep complete| D
+    G -->|Yes| H[Collect result]
+    H --> I[Optional exports or plots]
 ```
 
-## What is compared?
+1. Prepare the truth, corrupted prior, uniform prior and environment masks.
+2. Place the hidden target and create a fresh state for each strategy.
+3. Select the next accessible region using the policy. Move toward its sweep entry.
+4. Search the region in a back-and-forth lawnmower pattern. Sense during sweeps and, by default, transit.
+5. After a miss, adaptive policies reduce the observed cell's probability and renormalize implicitly. At the next sweep boundary the policy can choose a different region or revisit one.
+6. Stop on detection, exhausted budget or an explicit abnormal termination. Keep the actual movements, sensor attempts, region visits and requested belief diagnostics.
 
-S2 uses an incorrect map without updating it. S3 starts from the same incorrect map and updates it after misses. S1 uses the correct distribution as a reference; S4 starts uniformly. S5 and S7 investigate whether adding probability support helps adaptive and fixed search respectively. All six share the same target and matched environment within a trial.
+The feedback from observations to belief to the next region decision is the adaptive closed loop. The policy never receives the hidden target coordinate.
 
-The main measurements are detection success, distance to detection, coverage and how the belief evolves. A single trial illustrates behavior; many matched trials are needed to estimate comparative performance.
+## What makes this an experiment?
 
-## Where to start in the code
+A **trial** compares several strategies under shared inputs, including the same target and sensor seed. An **episode** is one strategy's independent execution. The simulator creates fresh state and a fresh policy for each episode. A prepared scenario can be reused across many trials with different targets and seeds, avoiding repeated corruption and mask preparation.
 
-`run_simulation.py` prepares the experiment. `simulation/simulator.py` runs it. `search_strategies/` decides where to go. `simulation/` handles physical movement and sensor attempts. `belief_map_updating/belief_integration.py` connects sensing to the belief implementation in `simulation/detection_model.py`. `plots/plot_simulation.py` reads finished results.
+S2 versus S3 is the central comparison: fixed versus adaptive search under the same incorrect prior. S1 supplies a correct-prior reference; S4 begins uniformly. S5 and S7 test whether restoring support to zero-probability cells helps. S6 covers regions in a geometric order, without using a probability map for decisions.
 
-See [architecture](03-architecture.md) for the complete connections.
+## What can we measure?
+
+Detection success and distance to detection are the basic outcomes. We also measure how much of the valid search area was observed, which regions were selected, whether the drone physically entered the target region, whether the sensor observed the target cell, and how the target region's belief and rank changed. These help distinguish where a search failed. An unsuccessful episode is not silently treated as a successful detection at the budget limit.
+
+For detailed debugging, keep complete probability snapshots and generate plots. For larger studies, turn off full snapshots and keep compact checkpoints and region histories. The same simulator supports both workflows.
+
+## Where the code lives
+
+`scenario_preparation.py` prepares reusable inputs. `run_simulation.py` chooses the target and configures the strategies. `simulation/simulator.py` executes each episode. `search_strategies/` selects regions. `simulation/` handles state, movement, sensing and posterior calculations. `experiment_exports.py` writes compact histories. `plots/plot_simulation.py` visualizes completed results.
+
+The [architecture guide](03-architecture.md) connects these pieces. The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs. Step 6.8 will implement the approved experimental target-selection protocol and additional information metrics; the initial pilot is still ahead.

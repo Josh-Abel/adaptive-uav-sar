@@ -1,25 +1,25 @@
-# Adaptive UAV SAR documentation
+# Documentation
 
-Phase 4 of Game Plan 2 | Developer and researcher guide
+Game Plan 2, Step 6.7 completed | Researcher and developer guide
 
-This documentation describes the standalone `adaptive_uav_sar` package. Start with the overview, then run a small experiment before reading the internals.
+New to the project? Read [01 - Overview](01-overview.md) first. It explains the research problem without assuming familiarity with the code. Then run the first example in [02 - Quickstart](02-quickstart.md). You do not need to read every page before running a simulation.
 
-| Page | What you will learn |
-| --- | --- |
-| [01 - Overview](01-overview.md) | The entire project in plain language |
-| [02 - Quickstart](02-quickstart.md) | Installation, first runs, commands and troubleshooting |
-| [03 - Architecture](03-architecture.md) | How modules connect, UML and episode sequence |
-| [04 - Simulation engine](04-simulation.md) | Configuration, state, movement, obstacles and coverage |
-| [05 - Belief and sensing](05-belief-and-sensing.md) | Detection, Bayesian updates and probability support |
-| [06 - Search strategies](06-strategies.md) | S1 through S7 and policy extension |
-| [07 - Corruption and scenarios](07-scenarios.md) | Ground truth, corrupted priors, masks and severity |
-| [08 - Experiment runner](08-runner.md) | CLI reference, Python API and saved outputs |
-| [09 - Visualization and results](09-results.md) | Metrics, plots, animations and interpretation |
-| [10 - Testing and development](10-development.md) | Test commands, extension points and known limitations |
-| [11 - API reference](11-api-reference.md) | Source-derived public classes, functions and signatures |
+| If you want to... | Read |
+|---|---|
+| Understand the complete setup | [01 - Overview](01-overview.md) |
+| Install and run it | [02 - Quickstart](02-quickstart.md) |
+| Understand how the modules connect | [03 - Architecture](03-architecture.md) |
+| Follow the drone's movement and sensing | [04 - Simulation](04-simulation.md) |
+| Understand the probability updates | [05 - Belief and sensing](05-belief-and-sensing.md) |
+| Compare or add policies | [06 - Strategies](06-strategies.md) |
+| Create reusable scenario inputs | [07 - Scenarios](07-scenarios.md) |
+| Run and export experiments | [08 - Runner](08-runner.md) |
+| Interpret the output | [09 - Results](09-results.md) |
+| Run tests or extend the code | [10 - Development](10-development.md) |
+| Find a particular API | [11 - API reference](11-api-reference.md) |
 
-Research plans remain in `SAR-research-gameplans/`; these docs describe implementation rather than replacing those plans. The repository root README can link here using `[Documentation](docs/README.md)`.
+All examples assume the repository root and an activated Python environment unless stated otherwise. Code blocks marked as snippets can be used after the preceding example. The current software supports one UAV and seven experimental conditions, reusable scenario preparation, compact and full belief logging, recovery metrics and trial exports.
 
-## Scope
+This documentation describes implemented behavior as of Step 6.7.5. The research protocol and future plans remain under [`SAR-research-gameplans/GamePlan2`](../SAR-research-gameplans/GamePlan2/). The verified local regression baseline is 547 passing tests; this is a software validation milestone, not a research finding.
 
-Based on the 19 Python source files supplied at Phase 4 completion. The runner interfaces for incorrect confidence and incorrect relative weighting are documented, but those two implementations were not supplied. The existing root README, pyproject, tests, benchmark, environment inspection and legacy plotting scripts were not supplied either. Their detailed behavior is not asserted. Commands assume execution from the standalone repository root, even where older source docstrings refer to SAREnv.
+[Repository README](../README.md)

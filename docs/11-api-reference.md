@@ -2,19 +2,18 @@
 
 [Documentation home](README.md)
 
-Source-derived signatures for the 19 reviewed modules. Public top-level functions and public class methods/properties are listed; private helpers are omitted. Dataclass fields are included to describe construction and stored state. Read the component guides for examples and semantics. Type annotations and defaults follow the uploaded source.
+This is a lookup guide for the main public interfaces. Start with [Quickstart](02-quickstart.md) or [Runner](08-runner.md) if you want a working example. Signatures use `Cell` for `(row, column)` and `Phase` for `transit` or `sweep`. Properties are accessed without parentheses. Constructor fields marked as internal or automatically initialized are not arguments. Private helpers are omitted.
+
 
 ## `adaptive_uav_sar/run_simulation.py`
 
-Run a matched synthetic SAR trial from the SAREnv root.
+Matched-trial execution, strategy metadata and file exports. See [runner](08-runner.md) for complete usage examples and CLI options.
 
-The runner prepares experimental inputs; Simulator owns all search execution.
 
 ### `TrialResult`
 
 Shared scenario inputs and one result per requested strategy.
 
-Declared fields:
 
 ```python
 ground_truth: np.ndarray
@@ -23,8 +22,11 @@ metadata: dict
 results: tuple[SimulationResult, ...]
 ```
 
+
+### `run_trial`
+
 ```python
-run_trial(ground_truth: np.ndarray, config: SimulationConfig, sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'), corruption='spatial_displacement', alpha=0.5, mode=None, target_seed=42, corruption_seed=43, weighting_m=4, weighting_k=2, floor_epsilon=0.01, confidence_include_zero_cells=False, target_valid_mask: np.ndarray | None=None, uav_traversable_mask: np.ndarray | None=None) -> TrialResult
+def run_trial(ground_truth: np.ndarray, config: SimulationConfig, sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'), corruption='spatial_displacement', alpha=0.5, mode=None, target_seed=42, corruption_seed=43, weighting_m=4, weighting_k=2, target_position: tuple[int, int] | None=None, floor_epsilon=0.01, confidence_include_zero_cells=False, target_valid_mask: np.ndarray | None=None, uav_traversable_mask: np.ndarray | None=None) -> TrialResult
 ```
 
 Run one matched trial with optional independent target and UAV masks.
@@ -33,23 +35,52 @@ The config's random_seed controls sensing. Its probability_floor must be
 zero; floor_epsilon is used only for S5/S7. All other config settings are
 shared. Corruption mode defaults depend on the selected corruption family.
 Masks default to all True; unreachable target-valid mass is retained.
+Explicit target_position overrides sampling, including target_seed.
+Any in-bounds target-valid cell is allowed, regardless of probability or reachability.
+
+
+### `run_prepared_trial`
 
 ```python
-summary_rows(trial: TrialResult) -> list[dict]
+def run_prepared_trial(scenario: PreparedScenario, config: SimulationConfig, sensor: DetectionModel, *, strategies=('S1', 'S2', 'S3'), target_seed=42, target_position: tuple[int, int] | None=None, floor_epsilon=0.01) -> TrialResult
+```
+
+Execute independent episodes using already prepared maps and masks.
+
+
+### `strategy_metadata`
+
+```python
+def strategy_metadata(name: str) -> dict
+```
+
+Describe the policy's information use, independent of observed outcomes.
+
+
+### `summary_rows`
+
+```python
+def summary_rows(trial: TrialResult) -> list[dict]
 ```
 
 Attach scalar scenario identifiers to the existing result summaries.
 
+
+### `save_trial`
+
 ```python
-save_trial(trial: TrialResult, output_dir: Path) -> None
+def save_trial(trial: TrialResult, output_dir: Path, *, export_histories: bool=False) -> None
 ```
 
-Save scenario maps, settings and scalar metrics; do not duplicate histories.
+Save scenario maps, settings, scalar metrics and optional compact histories.
 
 Require a new directory to avoid overwriting another trial's results.
 
+
+### `save_trial_plots`
+
 ```python
-save_trial_plots(trial: TrialResult, output_dir: Path, *, plots, animation_frames: int=500, animation_fps: int=20, animation_format: str='gif') -> None
+def save_trial_plots(trial: TrialResult, output_dir: Path, *, plots, animation_frames: int=500, animation_fps: int=20, animation_format: str='gif') -> None
 ```
 
 Export selected visualizations from existing results to output_dir/plots.
@@ -58,111 +89,151 @@ No simulation, posterior replay or snapshot generation occurs here.
 Existing figures owned by the caller are left open. Each new figure is
 closed after its export, including when a plotting function raises.
 
+
+### `main`
+
 ```python
-main()
+def main()
 ```
 
-See implementation and component guide.
+
+
+
+## `adaptive_uav_sar/scenario_preparation.py`
+
+Prepare a scenario once; reuse with `run_prepared_trial`. The private metadata constructor argument is intentionally omitted below; use `prepare_scenario` rather than constructing directly.
+
+
+### `PreparedScenario`
+
+Target-independent inputs. Construct using prepare_scenario().
+
+
+```python
+ground_truth: np.ndarray
+corrupted_prior: np.ndarray
+uniform_prior: np.ndarray
+target_valid_mask: np.ndarray
+uav_traversable_mask: np.ndarray
+reachable_mask: np.ndarray
+start_position: tuple[int, int]
+invalid_cells_as_obstacles: bool
+```
+
+
+```python
+metadata: dict  # property
+```
+
+Return an independent copy; callers cannot mutate shared diagnostics.
+
+
+```python
+def validate_config(self, config: SimulationConfig) -> None
+```
+
+Reject changes to environment assumptions; allow episode settings.
+
+
+### `prepare_scenario`
+
+```python
+def prepare_scenario(ground_truth: np.ndarray, config: SimulationConfig, *, corruption='spatial_displacement', alpha=0.5, mode=None, corruption_seed=43, weighting_m=4, weighting_k=2, confidence_include_zero_cells=False, target_valid_mask: np.ndarray | None=None, uav_traversable_mask: np.ndarray | None=None) -> PreparedScenario
+```
+
+Prepare maps, masks and diagnostics without sampling a target or running a mission.
+
+
+## `adaptive_uav_sar/experiment_exports.py`
+
+CSV history writers. `BELIEF_FIELDS` and `REGION_FIELDS` contain the identifier columns followed by the respective dataclass fields. `IDENTIFIER_FIELDS` is `('strategy_name', 'belief_is_operational')`.
+
+
+### `belief_diagnostic_rows`
+
+```python
+def belief_diagnostic_rows(trial: 'TrialResult') -> Iterator[dict]
+```
+
+Yield one row per recorded checkpoint, preserving episode order.
+
+
+### `region_history_rows`
+
+```python
+def region_history_rows(trial: 'TrialResult') -> Iterator[dict]
+```
+
+Yield one row per accepted region visit, including interruptions.
+
+
+### `write_history_csv`
+
+```python
+def write_history_csv(path: Path, fieldnames: tuple[str, ...], rows: Iterable[dict]) -> None
+```
+
+Stream records to a new CSV; None becomes empty, while zero stays zero.
+
+
+### `save_trial_histories`
+
+```python
+def save_trial_histories(trial: 'TrialResult', output_dir: Path) -> None
+```
+
+Write both compact histories into an existing trial directory.
+
 
 ## `adaptive_uav_sar/belief_map_updating/bayesian_updating.py`
 
-Regional Bayesian search experiment. Run directly; edit main() to configure.
-Region IDs are zero-based (row, column), with row 0 at the top of the map.
-Dependencies: numpy, matplotlib. Every observation is a failed detection.
+Earlier standalone regional experiment. These functions do not implement the current physical UAV simulation. See [belief and sensing](05-belief-and-sensing.md).
+
 
 ```python
 normalize(belief)
-```
-
-See implementation and component guide.
-
-```python
 gaussian_mixture_heatmap(size=101, k=3, seed=42)
-```
-
-Random reproducible Gaussian components on a unit-square grid.
-
-```python
 load_sarenv_heatmap(dataset_number=1, dataset_root=None)
-```
-
-See implementation and component guide.
-
-```python
 make_regions(shape, m)
-```
-
-Partition every cell exactly once, including non-divisible dimensions.
-
-```python
 regional_probabilities(belief, regions)
-```
-
-See implementation and component guide.
-
-```python
 bayesian_update(belief, region_slice, p_detect)
-```
-
-Condition on no detection. Scalar or full-map per-sweep detection rates.
-Returns posterior and the marginal probability of no detection.
-
-```python
 run_search(belief, m=4, sweeps_per_region=2, p_detect=0.65, strategy='greedy', search_order=None, max_sweeps=12)
-```
-
-A decision selects a region, then performs sweeps_per_region passes.
-manual: visit the supplied list in order (repeated IDs allowed).
-greedy: reselect the highest-mass region after each block of sweeps.
-sequential: visit all regions in row-major order once.
-In greedy mode, search_order optionally specifies initial forced visits.
-max_sweeps caps total passes; None is allowed for finite schedules only.
-
-```python
 save_results(history, info, output_dir, config=None)
-```
-
-See implementation and component guide.
-
-```python
 display_heatmaps(history, info, regions, interval_ms=900, save_gif=None, show=True, max_sweeps=None)
-```
-
-Animate posterior with fixed color scales, plus regional probabilities.
-
-```python
 main()
 ```
 
-See implementation and component guide.
 
 ## `adaptive_uav_sar/belief_map_updating/belief_integration.py`
 
-Connect individual sensor observations to the existing lazy Bayesian belief.
+`observe_and_update` records one attempt, applies any eligible negative update and saves due interval snapshots. Returns None when sensing is disabled for the phase.
+
 
 ```python
-observe_and_update(state: SimulationState, sensor: DetectionModel, rng: np.random.Generator, phase: Phase, *, updates_belief: bool) -> ObservationResult | None
+observe_and_update(state: SimulationState, sensor: DetectionModel,
+                   rng: np.random.Generator, phase: Phase, *,
+                   updates_belief: bool) -> ObservationResult | None
 ```
 
-Observe once, update on an eligible miss, and record an interval snapshot.
-
-Use this instead of observe() in the future simulator, not in addition to it.
-The caller controls observation cadence and chooses updates_belief according
-to the strategy. None means transit sensing was disabled.
-ImpossibleObservationError propagates; the physical event remains logged.
 
 ## `adaptive_uav_sar/heatmap_corruption/spatial_displacement.py`
 
-Spatial corruption of 2D probability heatmaps.
+Translate a map; see [scenarios](07-scenarios.md) for mode semantics.
+
+
+### `wrap_displacement`
 
 ```python
-wrap_displacement(heatmap, alpha, seed=None)
+def wrap_displacement(heatmap, alpha, seed=None)
 ```
 
 Periodic shift; preserves all probability values and total mass.
 
+
+### `crop_displacement`
+
 ```python
-crop_displacement(heatmap, alpha, seed=None, renormalize=True)
+def crop_displacement(heatmap, alpha, seed=None, renormalize=True)
 ```
 
 Zero-filled translation, dropping out-of-grid mass.
@@ -171,137 +242,221 @@ Uses the same half-grid distance limit as wrap mode, but allows both
 signs even on even-sized grids. Renormalization restores input mass,
 which need not equal one. Without it, total mass may become zero.
 
+
+### `support_displacement`
+
 ```python
-support_displacement(heatmap, alpha, seed=None)
+def support_displacement(heatmap, alpha, seed=None)
 ```
 
 Translate without wraparound or loss, restricting shifts to support.
 
+
+### `spatial_displacement`
+
 ```python
-spatial_displacement(heatmap, alpha, mode='wrap', seed=None, renormalize=True)
+def spatial_displacement(heatmap, alpha, mode='wrap', seed=None, renormalize=True)
 ```
 
 Return (corrupted_heatmap, metadata). renormalize applies only to crop.
 
+
+### `load_sarenv_heatmap`
+
 ```python
-load_sarenv_heatmap(dataset_number, dataset_root=None)
+def load_sarenv_heatmap(dataset_number, dataset_root=None)
 ```
 
 Load SAREnv/sarenv_dataset/<number>/heatmap.npy, without rescaling.
 
+
+### `gaussian_mixture_heatmap`
+
 ```python
-gaussian_mixture_heatmap(size=101)
+def gaussian_mixture_heatmap(size=101)
 ```
 
 Two synthetic hotspots with finite support and unit total mass.
 
+
+### `display_heatmaps`
+
 ```python
-display_heatmaps(original, corrupted, info, dataset=None, save_path=None, show=True)
+def display_heatmaps(original, corrupted, info, dataset=None, save_path=None, show=True)
 ```
 
 Compare maps using a shared color scale and display experiment metadata.
 
+
+### `main`
+
 ```python
-main()
+def main()
 ```
 
-See implementation and component guide.
+
+
+
+## `adaptive_uav_sar/heatmap_corruption/incorrect_confidence.py`
+
+Power-scale probability confidence, optionally blending with valid-cell uniform mass.
+
+
+### `incorrect_confidence`
+
+```python
+def incorrect_confidence(heatmap, alpha, valid_mask=None)
+```
+
+Return (corrupted heatmap, metadata), preserving original total mass.
+
+alpha in [-1, 1]; negative flattens, positive sharpens.
+Positive input support is preserved mathematically for -1 < alpha < 1
+(extreme powers can underflow). At -1, uniform over positive support,
+or over valid_mask if supplied. At +1, uniform over exact global maxima.
+A mask must contain all positive input cells. No random sampling.
+
+
+### `load_sarenv_heatmap`
+
+```python
+def load_sarenv_heatmap(dataset_number, dataset_root=None)
+```
+
+Load SAREnv/sarenv_dataset/<number>/heatmap.npy without rescaling.
+
+
+### `gaussian_mixture_heatmap`
+
+```python
+def gaussian_mixture_heatmap(size=101)
+```
+
+Same two synthetic hotspots as spatial_displacement.py.
+
+
+### `display_heatmaps`
+
+```python
+def display_heatmaps(original, corrupted, info, dataset=None, save_path=None, show=True)
+```
+
+Compare original and corrupted heatmaps using both
+shared and individual color scales.
+
+Top row: Shared color scale.
+Bottom row: Individual color scales.
+
+
+### `main`
+
+```python
+def main()
+```
+
+
+
+
+## `adaptive_uav_sar/heatmap_corruption/incorrect_relative_weighting.py`
+
+Redistribute probability between selected positive-mass regions.
+
+
+### `incorrect_relative_weighting`
+
+```python
+def incorrect_relative_weighting(heatmap, alpha, m=4, k=2, mode='max_tv', seed=None)
+```
+
+Return corrupted map and metadata. m is regions per axis; k is top regions.
+
+Only positive-mass regions are eligible. Within-region conditional
+probabilities and the total selected mass are preserved (unless a
+region is assigned zero mass, in which case its conditional is undefined).
+Modes: max_tv, flip, random_extreme, random_weights.
+Alpha interpolates toward the chosen endpoint in [0, 1].
+
+
+### `load_sarenv_heatmap`
+
+```python
+def load_sarenv_heatmap(dataset_number, dataset_root=None)
+```
+
+Load SAREnv/sarenv_dataset/<number>/heatmap.npy without rescaling.
+
+
+### `gaussian_mixture_heatmap`
+
+```python
+def gaussian_mixture_heatmap(size=101)
+```
+
+Same two synthetic hotspots as spatial_displacement.py.
+
+
+### `display_heatmaps`
+
+```python
+def display_heatmaps(original, corrupted, info, dataset=None, save_path=None, show=True)
+```
+
+Show shared/individual scales, selected regions, and weight changes.
+
+
+### `main`
+
+```python
+def main()
+```
+
+
+
 
 ## `adaptive_uav_sar/plots/plot_simulation.py`
 
-Post-episode SAR visualization using recorded results only.
+All plots consume completed results. Overview/evolution/diagnostics return Matplotlib figures, comparison returns two figures and animation returns a FuncAnimation. `show=False` avoids opening a window; `save_path` selects a file. See [results](09-results.md) for interpretation.
+
 
 ```python
-plot_simulation(result: SimulationResult, *, ground_truth: np.ndarray | None=None, shared_scale: bool=True, show_target: bool=True, show_regions: bool=True, show_obstacles: bool=True, show_unreachable: bool=False, probability_overlays: bool=False, trajectory_background: bool=False, observation_phase: str | None=None, show_trajectory_order: bool=True, save_path: str | Path | None=None, show: bool=True)
-```
+plot_simulation(result: SimulationResult, *, ground_truth: np.ndarray | None=None,
+    shared_scale: bool=True, show_target: bool=True, show_regions: bool=True,
+    show_obstacles: bool=True, show_unreachable: bool=False,
+    probability_overlays: bool=False, trajectory_background: bool=False,
+    observation_phase: str | None=None, show_trajectory_order: bool=True,
+    save_path: str | Path | None=None, show: bool=True)
 
-Plot a single finished episode; return a Matplotlib Figure.
+plot_belief_evolution(result: SimulationResult, *, max_snapshots: int=6,
+    snapshot_indices=None, sweep_numbers=None, shared_scale: bool=True,
+    show_target: bool=True, show_regions: bool=True, show_uav: bool=True,
+    show_obstacles: bool=False, show_unreachable: bool=False,
+    save_path: str | Path | None=None, show: bool=True)
 
-ground_truth is optional analysis-only data. Probability scales are shared
-by default. Reachability is derived for sweep boundaries or on request. Observation counts
-include physical sensing on invalid target cells; coverage uses the result's
-existing target-valid definition. show_target hides markers and target mass,
-not an explicitly supplied ground-truth distribution.
+plot_search_diagnostics(result: SimulationResult, *, max_regions: int=5,
+    region_ids=None, show_target: bool=True, show_regions: bool=True,
+    save_path: str | Path | None=None, show: bool=True)
 
-```python
-plot_belief_evolution(result: SimulationResult, *, max_snapshots: int=6, snapshot_indices=None, sweep_numbers=None, shared_scale: bool=True, show_target: bool=True, show_regions: bool=True, show_uav: bool=True, show_obstacles: bool=False, show_unreachable: bool=False, save_path: str | Path | None=None, show: bool=True)
-```
+plot_trial_comparison(trial, *, strategies=None, show_target: bool=True,
+    show_regions: bool=True, save_path: str | Path | None=None,
+    metrics_save_path: str | Path | None=None, show: bool=True)
 
-Plot recorded operational beliefs, returning a Matplotlib Figure.
-
-Automatic selection uses distance milestones; explicit indices or sweep
-numbers override it. No posterior reconstruction or history-wide map copy.
-With logging off, display the known initial prior and an explicit notice.
-
-```python
-plot_search_diagnostics(result: SimulationResult, *, max_regions: int=5, region_ids=None, show_target: bool=True, show_regions: bool=True, save_path: str | Path | None=None, show: bool=True)
-```
-
-Explain a finished episode with six post-search diagnostic panels.
-
-max_regions limits automatic regional traces; explicit region_ids override
-that limit. Belief traces show saved values only (markers, not interpolated
-posteriors). Coverage includes unique observed target-valid cells, exactly
-as in SimulationResult. Hidden target diagnostics are optional.
-
-```python
-plot_trial_comparison(trial, *, strategies=None, show_target: bool=True, show_regions: bool=True, save_path: str | Path | None=None, metrics_save_path: str | Path | None=None, show: bool=True)
-```
-
-Compare matched episodes; return (spatial_figure, metrics_figure).
-
-Each row uses the actual operational prior and final saved belief. All
-probability panels share one scale; observation counts share another.
-Coverage ends at actual termination, and belief points are never interpolated.
-The optional strategies sequence selects rows by name in the requested order.
-
-```python
-animate_simulation(result: SimulationResult, *, fps: int=20, max_frames: int=500, trail_length: int | None=250, show_target: bool=True, show_regions: bool=True, show_obstacles: bool=True, show_unreachable: bool=False, save_path: str | Path | None=None, show: bool=True)
-```
-
-Replay recorded motion and saved operational beliefs; return FuncAnimation.
-
-Frame sampling is based on actual cumulative distance, not wall-clock time.
-The latest available snapshot is held until the next one; no interpolation
-or Bayesian replay. trail_length limits the highlighted recent movements;
-None highlights the entire executed prefix. Older paths remain faint.
-Keep the returned animation alive until display or export completes.
-
-```python
+animate_simulation(result: SimulationResult, *, fps: int=20, max_frames: int=500,
+    trail_length: int | None=250, show_target: bool=True, show_regions: bool=True,
+    show_obstacles: bool=True, show_unreachable: bool=False,
+    save_path: str | Path | None=None, show: bool=True)
 main()
 ```
 
-Small matched demonstration; plotting itself never runs a simulation.
-
-## `adaptive_uav_sar/search_strategies/adaptive_greedy.py`
-
-Adaptive greedy region selection using the current belief (S1/S3/S4/S5).
-
-### `AdaptiveGreedyStrategy`
-
-Select the highest-current-probability accessible region at each decision boundary.
-
-```python
-updates_belief(self) -> bool
-```
-
-See implementation and component guide.
-
-```python
-select_region(self, view: StrategyView) -> int
-```
-
-Return the next region ID using only the current public decision view.
 
 ## `adaptive_uav_sar/search_strategies/base_strategy.py`
 
-Public decision information and common interface for SAR search strategies.
+Policy contract and restricted view. Do not pass the complete state to policies.
+
 
 ### `StrategyView`
 
 Read-only information available at a region-selection boundary.
 
-Declared fields:
 
 ```python
 position: Cell
@@ -312,8 +467,11 @@ completed_sweeps: int
 accessible_region_ids: frozenset[int] | None = None
 ```
 
+
+### `build_strategy_view`
+
 ```python
-build_strategy_view(state: SimulationState, regions: Sequence[Region], *, accessible_region_ids: frozenset[int] | None=None) -> StrategyView
+def build_strategy_view(state: SimulationState, regions: Sequence[Region], *, accessible_region_ids: frozenset[int] | None=None) -> StrategyView
 ```
 
 Simulator-side adapter; never pass the privileged state to a policy.
@@ -325,18 +483,21 @@ For obstacle-aware episodes, the simulator must supply the accessible IDs
 computed once from the starting cell's reachable component. None is the
 legacy all-regions default for obstacle-free callers. No BFS is run here.
 
+
 ### `BaseStrategy`
 
 Common region-selection contract; policies receive only StrategyView.
 
+
 ```python
-updates_belief(self) -> bool
+updates_belief: bool  # property
 ```
 
 Whether the simulator should apply Bayesian updates after misses.
 
+
 ```python
-reset(self, initial_view: StrategyView) -> None
+def reset(self, initial_view: StrategyView) -> None
 ```
 
 Initialize a new episode before sensing or movement.
@@ -344,8 +505,9 @@ Initialize a new episode before sensing or movement.
 Stateful strategies override this to clear old state and prepare their
 schedule. Stateless strategies need no initialization.
 
+
 ```python
-select_region(self, view: StrategyView) -> int
+def select_region(self, view: StrategyView) -> int
 ```
 
 Return an accessible region ID without executing any actions.
@@ -355,63 +517,105 @@ the same view must not advance a fixed schedule. A fixed policy can
 index its ranking using view.completed_sweeps modulo accessible region count.
 The simulator validates the returned ID and owns sweep completion.
 
+
+## `adaptive_uav_sar/search_strategies/adaptive_greedy.py`
+
+Replan at each completed-sweep decision boundary.
+
+
+### `AdaptiveGreedyStrategy`
+
+Select the highest-current-probability accessible region at each decision boundary.
+
+
+```python
+updates_belief: bool  # property
+```
+
+
+```python
+def select_region(self, view: StrategyView) -> int
+```
+
+Return the next region ID using only the current public decision view.
+
+
 ## `adaptive_uav_sar/search_strategies/fixed_rank.py`
 
-Fixed ranked-region coverage (S2 and S7).
+Freeze the initial accessible-region ordering; cycle by completed sweeps.
+
 
 ### `FixedRankedStrategy`
 
 Rank accessible regions once per episode and repeat the same coverage cycle.
 
+
 ```python
-__init__(self) -> None
+updates_belief: bool  # property
 ```
 
-See implementation and component guide.
 
 ```python
-updates_belief(self) -> bool
-```
-
-See implementation and component guide.
-
-```python
-ranking(self) -> tuple[int, ...]
+ranking: tuple[int, ...]  # property
 ```
 
 Read-only region IDs in their fixed search order.
 
+
 ```python
-reset(self, initial_view: StrategyView) -> None
+def reset(self, initial_view: StrategyView) -> None
 ```
 
 Build the fixed ranking from the episode's initial public view.
 
+
 ```python
-select_region(self, view: StrategyView) -> int
+def select_region(self, view: StrategyView) -> int
 ```
 
 Return the next region without changing the ranking or a counter.
 
+
 ## `adaptive_uav_sar/search_strategies/region_ranking.py`
 
-Shared probability-based ranking rules for the SAR strategies.
+Common mass/distance/neighborhood/ID ranking key.
+
+
+### `region_ranking_key`
 
 ```python
-region_ranking_key(view: StrategyView) -> Callable[[Region], tuple[float, float, float, int]]
+def region_ranking_key(view: StrategyView) -> Callable[[Region], tuple[float, float, float, int]]
 ```
 
 Return a sorting key using the probabilities and position in this view.
 
+
+## `adaptive_uav_sar/search_strategies/conventional_coverage.py`
+
+S6. Prior-independent top-left serpentine region order, filtered to accessible regions. Resets per episode; selects by completed sweep count.
+
+
+```python
+class ConventionalCoverageStrategy(BaseStrategy):
+    def __init__(self) -> None: ...
+    @property
+    def updates_belief(self) -> bool: ...  # False
+    @property
+    def coverage_order(self) -> tuple[int, ...]: ...
+    def reset(self, initial_view: StrategyView) -> None: ...
+    def select_region(self, view: StrategyView) -> int: ...
+```
+
+
 ## `adaptive_uav_sar/simulation/config.py`
 
-Configuration parameters for the closed-loop SAR simulator.
+Immutable configuration. See [simulation](04-simulation.md) for default values and constraints.
+
 
 ### `SimulationConfig`
 
 Settings shared by the components of a single simulation.
 
-Declared fields:
 
 ```python
 search_budget: float = 20000.0
@@ -425,268 +629,136 @@ probability_floor: float = 0.0
 random_seed: int = 42
 belief_snapshot_interval: int | None = None
 snapshot_after_sweep: bool = True
+log_belief_checkpoints: bool = True
+log_belief_entropy: bool = False
 ```
 
+
 ```python
-validate_for_map(self, map_shape: tuple[int, int]) -> None
+def validate_for_map(self, map_shape: tuple[int, int]) -> None
 ```
 
 Validate settings that depend on the heatmap dimensions.
 
+
 ```python
-resolve_start_position(self, map_shape: tuple[int, int]) -> tuple[int, int]
+def resolve_start_position(self, map_shape: tuple[int, int]) -> tuple[int, int]
 ```
 
 Return the configured starting cell or the center cell of the map.
 
+
 ## `adaptive_uav_sar/simulation/detection_model.py`
 
-Single-cell SAR sensor and sequential Bayesian belief updates.
+`DetectionModel` supplies single-cell detection and negative likelihood. `BeliefMap` stores lazy unnormalized weights; `explicit_update` is the full-map reference. `ImpossibleObservationError` denotes a zero-likelihood miss. See [belief and sensing](05-belief-and-sensing.md).
 
-Coordinates are (row, column). Supply a preprocessed prior and optional
-valid mask / region labels. Probability support preprocessing is separate.
-Run this file directly for a small demonstration.
-
-### `ImpossibleObservationError`
-
-A negative observation has zero likelihood under the current belief.
-
-### `DetectionModel`
-
-No false positives; independent Bernoulli trials at the target cell.
-
-Declared fields:
 
 ```python
-P_D: float = 0.8
-```
+class DetectionModel:
+    P_D: float = 0.8
+    def detect(self, observed_cell, target_cell, rng): ...
+    def negative_likelihood(self, observed_cell, candidate_cell): ...
 
-```python
-detect(self, observed_cell, target_cell, rng)
-```
-
-Sample a detection; caller supplies a seeded numpy Generator.
-
-```python
-negative_likelihood(self, observed_cell, candidate_cell)
-```
-
-See implementation and component guide.
-
-```python
 explicit_update(belief, cell, P_D, valid_mask=None)
-```
 
-Full-map NumPy reference implementation, O(number of cells).
-
-### `BeliefMap`
-
-Lazy posterior with O(1) ordinary updates and optional region caches.
-
-region_ids: integer grid, nonnegative labels on valid cells; labels may
-be noncontiguous. Invalid cell labels are ignored. Public probabilities
-and maps are normalized; internal weights may be rescaled for stability.
-
-```python
-__init__(self, prior, valid_mask=None, region_ids=None, *, reconcile_every=4096, rescale_threshold=1e-100)
-```
-
-See implementation and component guide.
-
-```python
-total_mass(self)
-```
-
-See implementation and component guide.
-
-```python
-weights(self)
-```
-
-See implementation and component guide.
-
-```python
-reconcile(self)
-```
-
-Recompute caches from stored weights, O(number of cells).
-
-```python
-probability(self, cell)
-```
-
-See implementation and component guide.
-
-```python
-normalized_map(self)
-```
-
-See implementation and component guide.
-
-```python
-region_probabilities(self)
-```
-
-See implementation and component guide.
-
-```python
-update_failure(self, cell, P_D)
-```
-
-Apply one negative observation; return its conditional likelihood Z.
-
-An impossible observation raises without changing the posterior.
-Ordinary updates touch only one cell, one region and the global sum.
-
-```python
+class BeliefMap:
+    def __init__(self, prior, valid_mask=None, region_ids=None, *,
+                 reconcile_every=4096, rescale_threshold=1e-100): ...
+    # total_mass and weights are properties
+    def reconcile(self): ...
+    def probability(self, cell): ...
+    def normalized_map(self): ...
+    def region_probabilities(self): ...
+    def update_failure(self, cell, P_D): ...
 main()
 ```
 
-See implementation and component guide.
 
 ## `adaptive_uav_sar/simulation/movement.py`
 
-Straight-line or obstacle-aware transit and movement execution for SAR.
+Plan continuous open-grid transit or obstacle-aware transit. `execute_step` returns False if the next movement cannot be afforded; sensing is separate. `TransitRouteError` signals invalid/unavailable transit routes.
 
-### `MovementStep`
-
-A move between neighboring observation cells and its physical distance.
-
-Declared fields:
 
 ```python
-start: Cell
-end: Cell
-distance: float
-```
+class MovementStep:
+    start: Cell
+    end: Cell
+    distance: float
 
-```python
 segment_length(start: Cell, end: Cell) -> float
-```
-
-Return the Euclidean distance between two coordinates in cell units.
-
-```python
 path_to_entry(start: Cell, destination: Cell, map_shape: tuple[int, int]) -> list[Cell]
-```
-
-Sample a straight line, excluding the start and including the destination.
-
-### `TransitRouteError`
-
-A blocked or disconnected transit destination has no legal route.
-
-```python
 has_obstacles(state: SimulationState) -> bool
-```
-
-Check the effective UAV mask, not belief or target validity.
-
-```python
 require_obstacle_free(state: SimulationState) -> None
-```
-
-Reject actual blocked cells for callers requiring an open grid.
-
-```python
 iter_transit_steps(state: SimulationState, destination: Cell) -> Iterator[MovementStep]
-```
-
-Plan transit without modifying state; raise TransitRouteError on no route.
-
-Use grid routing when any UAV cell is blocked; otherwise preserve
-continuous straight-line transit, even when obstacle configuration is on.
-
-```python
 execute_step(state: SimulationState, step: MovementStep, phase: Phase) -> bool
 ```
 
-Move one step if permitted; return False on detection or insufficient budget.
 
 ## `adaptive_uav_sar/simulation/observation.py`
 
-Connect the single-cell detection model to the SAR simulation state.
+One sensor attempt with state logging. `ObservationResult.P_D` is the configured sensor probability, not privileged target-dependent likelihood.
 
-### `ObservationResult`
-
-Sensor outcome and single-cell likelihood information for belief updating.
-
-Declared fields:
 
 ```python
-cell: Cell
-phase: Phase
-detected: bool
-P_D: float
+class ObservationResult:
+    cell: Cell
+    phase: Phase
+    detected: bool
+    P_D: float
+
+observe(state: SimulationState, sensor: DetectionModel,
+        rng: np.random.Generator, phase: Phase) -> ObservationResult | None
 ```
 
-```python
-observe(state: SimulationState, sensor: DetectionModel, rng: np.random.Generator, phase: Phase) -> ObservationResult | None
-```
-
-Attempt and log one observation; return None if transit sensing is disabled.
-
-The caller controls observation timing and must reuse the episode RNG.
-Belief updates and snapshots are the caller's responsibility.
 
 ## `adaptive_uav_sar/simulation/pathfinding.py`
 
-Deterministic A* routing on a static UAV traversability grid.
+BFS reachability and deterministic eight-connected A* with no corner cutting. No state mutation. A* returns None if unreachable, or an empty list if already at destination.
+
 
 ```python
 octile_distance(start: Cell, destination: Cell) -> float
-```
-
-Shortest eight-connected grid distance in the absence of obstacles.
-
-```python
 reachable_cells(start: Cell, uav_traversable_mask: np.ndarray) -> np.ndarray
-```
-
-Return a Boolean mask of the start's reachable component using BFS.
-
-The result has the same shape as the input, includes the start, and is
-read-only for reuse throughout an episode. Neither belief nor target
-validity is consulted. Raises ValueError for malformed inputs/blocked start.
-
-```python
 astar_path(start: Cell, destination: Cell, uav_traversable_mask: np.ndarray) -> list[MovementStep] | None
 ```
 
-Plan a shortest grid route, excluding initial occupancy.
-
-True mask entries permit flight. Return [] for a valid zero-length route,
-None for a blocked or unreachable destination, and raise ValueError for
-malformed inputs or a blocked start. The mask must remain static during
-planning. No movement, sensing, belief updates or budget checks occur here.
 
 ## `adaptive_uav_sar/simulation/probability_support.py`
 
-One-time probability support preprocessing for SAR belief maps.
+Normalization, cutoff and floor. See [belief and sensing](05-belief-and-sensing.md).
 
-All maps are 2D float64 arrays. True mask entries denote valid cells.
-The ground-truth distribution is not modified by these functions.
+
+### `normalize_prior`
 
 ```python
-normalize_prior(prior, valid_mask=None)
+def normalize_prior(prior, valid_mask=None)
 ```
 
 Return a masked, normalized copy of a prior.
 
+
+### `apply_probability_cutoff`
+
 ```python
-apply_probability_cutoff(prior, tau=0.0, valid_mask=None)
+def apply_probability_cutoff(prior, tau=0.0, valid_mask=None)
 ```
 
 Zero positive probabilities below tau and redistribute their mass evenly.
 
+
+### `apply_probability_floor`
+
 ```python
-apply_probability_floor(prior, epsilon=0.0, valid_mask=None)
+def apply_probability_floor(prior, epsilon=0.0, valid_mask=None)
 ```
 
 Allocate total mass epsilon uniformly to valid zero-probability cells.
 
+
+### `preprocess_prior`
+
 ```python
-preprocess_prior(prior, valid_mask=None, *, tau=0.0, epsilon=0.0, order=('cutoff', 'floor'))
+def preprocess_prior(prior, valid_mask=None, *, tau=0.0, epsilon=0.0, order=('cutoff', 'floor'))
 ```
 
 Prepare a prior once before initializing BeliefMap.
@@ -694,21 +766,25 @@ Prepare a prior once before initializing BeliefMap.
 Default order: normalize/mask, cutoff, then floor. Reverse order is
 available for controlled experiments. Both operations default to off.
 
+
+### `main`
+
 ```python
-main()
+def main()
 ```
 
-See implementation and component guide.
+
+
 
 ## `adaptive_uav_sar/simulation/region_sweep.py`
 
-Region geometry, regional probability mass, and lawnmower coverage.
+Canonical region geometry, probability aggregation, lawnmower paths and obstacle-aware coverage.
+
 
 ### `Region`
 
 A rectangular region with exclusive upper bounds, like NumPy slices.
 
-Declared fields:
 
 ```python
 id: int
@@ -718,66 +794,81 @@ c0: int
 c1: int
 ```
 
+
 ```python
-entry(self) -> Cell
+entry: Cell  # property
 ```
 
-See implementation and component guide.
 
 ```python
-shape(self) -> tuple[int, int]
+shape: tuple[int, int]  # property
 ```
 
-See implementation and component guide.
 
 ```python
-cell_count(self) -> int
+cell_count: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-slices(self) -> tuple[slice, slice]
+slices: tuple[slice, slice]  # property
 ```
 
-See implementation and component guide.
+
+### `partition_regions`
 
 ```python
-partition_regions(map_shape: tuple[int, int], regions_per_axis: int) -> list[Region]
+def partition_regions(map_shape: tuple[int, int], regions_per_axis: int) -> list[Region]
 ```
 
 Partition a map into m x m nonoverlapping rectangular regions.
 
+
+### `region_probability_masses`
+
 ```python
-region_probability_masses(belief: np.ndarray, regions: Sequence[Region]) -> np.ndarray
+def region_probability_masses(belief: np.ndarray, regions: Sequence[Region]) -> np.ndarray
 ```
 
 Return probability mass in each region, in the supplied region order.
 
+
+### `iter_sweep_cells`
+
 ```python
-iter_sweep_cells(region: Region) -> Iterator[Cell]
+def iter_sweep_cells(region: Region) -> Iterator[Cell]
 ```
 
 Yield lawnmower observation cells, including the top-left entry.
 
+
+### `generate_sweep_path`
+
 ```python
-generate_sweep_path(region: Region) -> list[Cell]
+def generate_sweep_path(region: Region) -> list[Cell]
 ```
 
 Materialize coverage cells for inspection, plotting, or testing.
 
+
+### `iter_sweep_steps`
+
 ```python
-iter_sweep_steps(state: SimulationState, region: Region) -> Iterator[MovementStep]
+def iter_sweep_steps(state: SimulationState, region: Region) -> Iterator[MovementStep]
 ```
 
 Generate movement after arrival at the entry, without moving the UAV.
+
 
 ### `SweepRouteError`
 
 A required sweep destination could not be reached by the planner.
 
+
+### `iter_reachable_sweep_cells`
+
 ```python
-iter_reachable_sweep_cells(region: Region, reachable_mask: np.ndarray) -> Iterator[Cell]
+def iter_reachable_sweep_cells(region: Region, reachable_mask: np.ndarray) -> Iterator[Cell]
 ```
 
 Yield reachable regional cells in the original lawnmower order.
@@ -785,14 +876,20 @@ Yield reachable regional cells in the original lawnmower order.
 Supply the episode-wide mask returned by pathfinding.reachable_cells(),
 not the belief map or the target-validity mask.
 
+
+### `reachable_region_entry`
+
 ```python
-reachable_region_entry(region: Region, reachable_mask: np.ndarray) -> Cell | None
+def reachable_region_entry(region: Region, reachable_mask: np.ndarray) -> Cell | None
 ```
 
 Return the first reachable lawnmower cell, or None for an inaccessible region.
 
+
+### `iter_obstacle_sweep_steps`
+
 ```python
-iter_obstacle_sweep_steps(start: Cell, region: Region, uav_traversable_mask: np.ndarray, reachable_mask: np.ndarray) -> Iterator[MovementStep]
+def iter_obstacle_sweep_steps(start: Cell, region: Region, uav_traversable_mask: np.ndarray, reachable_mask: np.ndarray) -> Iterator[MovementStep]
 ```
 
 Plan a sweep from its reachable entry, excluding initial occupancy.
@@ -804,12 +901,84 @@ physical visit. The caller must sense the entry first, execute and sense
 each step, and stop consuming on detection, budget exhaustion or error.
 Planning does not record actual coverage or complete a region in state.
 
+
+## `adaptive_uav_sar/simulation/belief_diagnostics.py`
+
+Frozen compact checkpoint records, mass-only minimum rank and Shannon entropy in bits.
+
+
+### `BeliefCheckpoint`
+
+Scalar posterior measurements; never provide these to a search policy.
+
+
+```python
+reason: CheckpointReason
+observation_count: int
+completed_sweeps: int
+total_distance: float
+bayesian_update_count: int
+target_cell_probability: float
+target_region_probability: float
+target_region_rank: int
+entropy_bits: float | None
+```
+
+
+### `regional_rank`
+
+```python
+def regional_rank(probabilities: Mapping[int, float], region_id: int) -> int
+```
+
+Minimum competition rank by mass alone, over the supplied full partition.
+
+
+### `posterior_entropy_bits`
+
+```python
+def posterior_entropy_bits(posterior: np.ndarray) -> float
+```
+
+Shannon entropy of a normalized posterior; zero terms contribute nothing.
+
+
+## `adaptive_uav_sar/simulation/region_history.py`
+
+Frozen region visit records. Planned entry is distinct from incidental physical region occupancy.
+
+
+### `RegionVisit`
+
+One accepted selection, with distances in cumulative cell units.
+
+Entry means arrival at the planned sweep entry, not incidental occupancy
+of any cell in the region. None means the entry was never reached (or a
+low-level caller did not record it). End is completion or interruption.
+
+
+```python
+selection_index: int
+region_id: int
+selection_distance: float
+entry_distance: float | None
+end_distance: float
+completed: bool
+probability_at_selection: float
+```
+
+
 ## `adaptive_uav_sar/simulation/results.py`
 
-Post-episode SAR results. Never expose these records to search policies.
+Post-episode records. See [results](09-results.md) for metric definitions and missing-value semantics. Properties that represent target-region entry/observation distances are derived from existing physical events; optional regional belief summaries require compact checkpoints.
+
 
 ### `TerminationReason`
 
+
+
+
+Values: `detected`, `budget_exhausted`, `impossible_observation`, `no_progress`, `route_failure`.
 
 
 ### `SimulationResult`
@@ -819,7 +988,6 @@ Finished episode; histories share existing immutable records.
 Arrays are shared read-only references, not a security boundary.
 Construct through from_state after the simulator records its final snapshot.
 
-Declared fields:
 
 ```python
 strategy_name: str
@@ -840,131 +1008,182 @@ observations: tuple[ObservationEvent, ...] = field(repr=False)
 regions_started: tuple[int, ...]
 regions_completed: tuple[int, ...]
 belief_history: tuple[BeliefSnapshot, ...] = field(repr=False)
+belief_checkpoints: tuple[BeliefCheckpoint, ...] = field(default=(), repr=False)
+region_history: tuple[RegionVisit, ...] = field(default=(), repr=False)
 ```
 
+
 ```python
-from_state(cls, state: SimulationState, termination_reason: TerminationReason, *, strategy_name: str, sensor: DetectionModel) -> 'SimulationResult'
+def from_state(cls, state: SimulationState, termination_reason: TerminationReason, *, strategy_name: str, sensor: DetectionModel) -> 'SimulationResult'
 ```
 
 Capture a terminated mission without mutating state or normalizing a map.
 
+
 ```python
-success(self) -> bool
+success: bool  # property
 ```
 
-See implementation and component guide.
 
 ```python
-distance_to_detection(self) -> float | None
+distance_to_detection: float | None  # property
 ```
 
-See implementation and component guide.
 
 ```python
-remaining_budget(self) -> float
+remaining_budget: float  # property
 ```
 
-See implementation and component guide.
 
 ```python
-transit_distance(self) -> float
+transit_distance: float  # property
 ```
 
-See implementation and component guide.
 
 ```python
-sweep_distance(self) -> float
+sweep_distance: float  # property
 ```
 
-See implementation and component guide.
 
 ```python
-observation_count(self) -> int
+observation_count: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-trajectory(self) -> list[Cell]
+trajectory: list[Cell]  # property
 ```
 
-See implementation and component guide.
 
 ```python
-completed_sweeps(self) -> int
+completed_sweeps: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-region_revisits(self) -> int
+region_revisits: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-immediate_revisits(self) -> int
+immediate_revisits: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-unique_regions_completed(self) -> int
+unique_regions_completed: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-unique_valid_cells_observed(self) -> int
+unique_valid_cells_observed: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-coverage_fraction(self) -> float
+coverage_fraction: float  # property
 ```
 
-See implementation and component guide.
 
 ```python
-initial_target_probability(self) -> float
+initial_target_probability: float  # property
 ```
 
-See implementation and component guide.
 
 ```python
-initial_zero_support_count(self) -> int
+initial_zero_support_count: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-target_probability_history(self) -> tuple[tuple[int, float, float], ...]
+target_probability_history: tuple[tuple[int, float, float], ...]  # property
 ```
 
 (Observation count, distance, target mass) at existing snapshots only.
 
+
 ```python
-final_belief(self) -> np.ndarray | None
+final_belief: np.ndarray | None  # property
 ```
 
 Reuse final snapshot; None when belief logging was disabled.
 
+
 ```python
-summary(self) -> dict
+target_region_id: int  # property
+```
+
+
+```python
+first_target_region_selection_distance: float | None  # property
+```
+
+
+```python
+first_target_region_entry_distance: float | None  # property
+```
+
+Physical occupancy includes the start, transit and sweep detours.
+
+
+```python
+first_target_cell_observation_distance: float | None  # property
+```
+
+
+```python
+target_cell_observation_count: int  # property
+```
+
+
+```python
+target_region_selection_count: int  # property
+```
+
+
+```python
+initial_target_region_probability: float | None  # property
+```
+
+
+```python
+final_target_region_probability: float | None  # property
+```
+
+
+```python
+initial_target_region_rank: int | None  # property
+```
+
+
+```python
+final_target_region_rank: int | None  # property
+```
+
+
+```python
+failure_class: str  # property
+```
+
+Classify completed episodes, with abnormal termination taking precedence.
+
+
+```python
+def summary(self) -> dict
 ```
 
 Flat scalar metrics suitable for a future CSV or experiment table.
 
+
 ## `adaptive_uav_sar/simulation/simulator.py`
 
-Orchestrate one closed-loop SAR episode using the existing components.
+Core episode orchestration. See [simulation](04-simulation.md) for lifecycle details.
+
 
 ### `Simulator`
 
 Reusable episode configuration; each run creates fresh state and RNG.
 
-Declared fields:
 
 ```python
 config: SimulationConfig
@@ -973,8 +1192,9 @@ strategy: BaseStrategy
 strategy_name: str | None = None
 ```
 
+
 ```python
-run(self, initial_belief: np.ndarray, target_position: Cell, *, target_valid_mask: np.ndarray | None=None, uav_traversable_mask: np.ndarray | None=None) -> SimulationResult
+def run(self, initial_belief: np.ndarray, target_position: Cell, *, target_valid_mask: np.ndarray | None=None, uav_traversable_mask: np.ndarray | None=None) -> SimulationResult
 ```
 
 Run one stationary-target episode with an already normalized prior.
@@ -982,15 +1202,16 @@ Run one stationary-target episode with an already normalized prior.
 Target sampling and prior corruption belong to the experiment runner.
 The config seed controls sensor randomness; reset the policy each run.
 
+
 ## `adaptive_uav_sar/simulation/state.py`
 
-Mutable state for one closed-loop SAR mission.
+Mutable state for an episode, event dataclasses, snapshots and instrumentation. Hidden target details must stay outside policy views.
+
 
 ### `MovementEvent`
 
 One movement segment and its cumulative cost.
 
-Declared fields:
 
 ```python
 start: Cell
@@ -1000,11 +1221,11 @@ total_distance: float
 phase: Phase
 ```
 
+
 ### `ObservationEvent`
 
 One sensor attempt; the true detection probability is private to the simulator.
 
-Declared fields:
 
 ```python
 index: int
@@ -1015,11 +1236,11 @@ detected: bool
 total_distance: float
 ```
 
+
 ### `BeliefSnapshot`
 
 A read-only belief map and the mission progress when it was captured.
 
-Declared fields:
 
 ```python
 observation_count: int
@@ -1031,11 +1252,11 @@ reason: Literal['initial', 'interval', 'sweep', 'final']
 belief: np.ndarray = field(repr=False)
 ```
 
+
 ### `SimulationState`
 
 Track one mission; never pass this full object to a search strategy.
 
-Declared fields:
 
 ```python
 config: SimulationConfig
@@ -1053,76 +1274,96 @@ regions_completed: list[int] = field(default_factory=list, init=False)
 movements: list[MovementEvent] = field(default_factory=list, init=False)
 observations: list[ObservationEvent] = field(default_factory=list, init=False)
 belief_history: list[BeliefSnapshot] = field(default_factory=list, init=False, repr=False)
+belief_checkpoints: list[BeliefCheckpoint] = field(default_factory=list, init=False, repr=False)
+region_history: list[RegionVisit] = field(default_factory=list, init=False, repr=False)
 ```
 
+
 ```python
-current_belief(self) -> np.ndarray
+current_belief: np.ndarray  # property
 ```
 
 Materialize a normalized posterior; do not use for every update.
 
+
 ```python
-current_region_probabilities(self) -> dict[int, float]
+def current_region_probabilities(self) -> dict[int, float]
 ```
 
 Return cached posterior masses for every region, including empty support.
 
+
 ```python
-remaining_budget(self) -> float
+remaining_budget: float  # property
 ```
 
-See implementation and component guide.
 
 ```python
-observation_count(self) -> int
+observation_count: int  # property
 ```
 
-See implementation and component guide.
 
 ```python
-trajectory(self) -> list[Cell]
+trajectory: list[Cell]  # property
 ```
 
-See implementation and component guide.
 
 ```python
-record_movement(self, destination: Cell, distance: float, phase: Phase) -> None
+def record_movement(self, destination: Cell, distance: float, phase: Phase) -> None
 ```
 
 Record a segment already calculated and validated by the movement module.
 
+
 ```python
-record_observation(self, detection_probability: float, detected: bool, phase: Phase) -> None
+def record_observation(self, detection_probability: float, detected: bool, phase: Phase) -> None
 ```
 
 Record a sensor result; belief updating is handled elsewhere.
 
+
 ```python
-belief_logging_enabled(self) -> bool
+belief_logging_enabled: bool  # property
 ```
 
-See implementation and component guide.
 
 ```python
-record_belief_after_observation(self) -> None
+def record_belief_after_observation(self) -> None
 ```
 
 Call once after recording an observation and applying any belief update.
 
+
 ```python
-record_final_belief(self) -> None
+def record_final_belief(self) -> None
 ```
 
-Call when the simulator terminates, even midway through a sweep.
+Finalize histories at termination, even midway through a sweep.
+
 
 ```python
-start_region(self, region_id: int) -> None
+def start_region(self, region_id: int) -> None
 ```
 
 Record selection of a region before traveling to it.
 
+
 ```python
-complete_region(self) -> None
+def record_region_entry(self) -> None
+```
+
+Record arrival at the planned entry before its first sweep observation.
+
+
+```python
+def region_visit_history(self) -> tuple[RegionVisit, ...]
+```
+
+Snapshot visit records; support low-level callers without final logging.
+
+
+```python
+def complete_region(self) -> None
 ```
 
 Record a fully completed sweep, including legitimate revisits.

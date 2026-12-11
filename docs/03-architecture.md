@@ -1,45 +1,45 @@
-# 03 - Architecture and UML
+# 03 - Architecture and module connections
 
 [Documentation home](README.md)
 
-The runner owns experimental preparation; the simulator owns execution; policies own region selection; state owns mutable mission data. Visualization is downstream of execution.
+The project is easier to understand if you separate preparing an experiment, running one episode and analyzing the result. The runner owns the experimental inputs; the simulator owns execution; policies own region selection; state owns mutable mission data. The result is the boundary between execution and analysis.
 
 ## Package dependency diagram
 
-Arrows point from a caller or dependent module toward the module it uses. Dashed edges represent optional or local dependencies. This includes all supplied modules; unavailable auxiliary scripts are listed separately below.
+Arrows point from the caller toward a dependency. This shows the core architecture rather than every import of NumPy or Python utilities.
 
 ```mermaid
 flowchart TD
-    RUN[run_simulation] --> COR[heatmap_corruption]
+    RUN[run_simulation] --> PREP[scenario_preparation]
+    PREP --> COR[heatmap_corruption]
     COR --> SD[spatial_displacement]
     COR --> IC[incorrect_confidence]
     COR --> RW[incorrect_relative_weighting]
+    PREP --> SUP[probability_support]
+    PREP --> PATH[pathfinding]
     RUN --> SIM[simulator]
-    RUN --> SUP[probability_support]
     RUN --> CFG[config]
-    RUN --> DET[detection_model]
     RUN --> FIX[fixed_rank]
     RUN --> AD[adaptive_greedy]
-    RUN --> PATH[pathfinding]
-    RUN --> RES[results]
-    RUN -. optional exports .-> PLOT[plot_simulation]
-    SIM --> CFG
-    SIM --> DET
+    RUN --> CON[conventional_coverage]
+    RUN --> EXP[experiment_exports]
+    RUN -. optional .-> PLOT[plot_simulation]
     SIM --> ST[state]
     SIM --> MOVE[movement]
     SIM --> PATH
     SIM --> REG[region_sweep]
     SIM --> INT[belief_integration]
     SIM --> BASE[base_strategy]
-    SIM --> RES
+    SIM --> RES[results]
     ST --> CFG
-    ST --> DET
+    ST --> DET[detection_model]
     ST --> SUP
     ST -. region labels .-> REG
+    ST --> DIAG[belief_diagnostics]
+    ST --> VISIT[region_history]
     MOVE --> ST
-    MOVE -. A star .-> PATH
+    MOVE -. obstacle routing .-> PATH
     PATH --> MOVE
-    PATH --> ST
     REG --> MOVE
     REG --> PATH
     REG --> ST
@@ -50,31 +50,66 @@ flowchart TD
     OBS --> ST
     FIX --> BASE
     AD --> BASE
+    CON --> BASE
     FIX --> RANK[region_ranking]
     AD --> RANK
     RANK --> BASE
-    RANK --> REG
-    RANK --> MOVE
     BASE --> ST
     BASE --> REG
     RES --> ST
-    RES --> CFG
-    RES --> DET
+    RES --> REG
+    RES --> DIAG
+    RES --> VISIT
+    EXP --> DIAG
+    EXP --> VISIT
     PLOT --> RES
     PLOT --> REG
     PLOT --> PATH
-    LEG[bayesian_updating: standalone experiment]
 ```
 
-`movement` and `pathfinding`, and `state` and `region_sweep`, have mutual dependencies resolved with local imports. The `bayesian_updating.py` experiment is independent of the main simulation loop. `inspect_environment.py`, `plot_my_results.py`, and `benchmarks/benchmark_lazy_normalization.py` were not supplied, so their import relationships are not shown. The two unavailable corruption modules are included as runner dependencies only.
+Some mutually dependent modules, such as movement/pathfinding and state/region_sweep, use local imports to avoid circular initialization. The export module uses a type-only reference to `TrialResult` and does not import the runner at runtime. The earlier `bayesian_updating.py` script is independent of this loop. Auxiliary inspection, legacy plotting and benchmark scripts are outside this diagram.
 
-## UML class diagram
+## What each piece owns
 
-This is a structural UML view of every class in the supplied source, with key members rather than every helper. Solid arrows represent structural relationships, dashed arrows represent usage, and inheritance triangles point to the base class.
+| Module | Responsibility |
+|---|---|
+| `scenario_preparation.py` | Normalize and mask truth, corrupt it, prepare uniform prior and reachability, own reusable immutable inputs |
+| `run_simulation.py` | Choose target, create strategy-specific configuration and simulator, collect matched results |
+| `simulation/config.py` | Immutable episode settings |
+| `simulation/simulator.py` | Execution order, termination, policy decision boundaries |
+| `simulation/state.py` | Current pose, budget, histories, cached belief and lifecycle instrumentation |
+| `simulation/movement.py` | Transit steps and movement execution |
+| `simulation/pathfinding.py` | Reachability and A* paths around obstacles |
+| `simulation/region_sweep.py` | Canonical region geometry and lawnmower coverage |
+| `simulation/observation.py` | A single sensor attempt |
+| `simulation/detection_model.py` | Sensor model and lazy Bayesian belief map |
+| `belief_map_updating/belief_integration.py` | Connect observation, eligible posterior update and interval snapshots |
+| `simulation/probability_support.py` | Normalization, cutoff utility and probability floor |
+| `search_strategies/` | Restricted policy interface, ranking and three concrete policy classes |
+| `simulation/belief_diagnostics.py` | Scalar checkpoint records and rank/entropy helpers |
+| `simulation/region_history.py` | Immutable records of accepted region visits |
+| `simulation/results.py` | Completed episode, coverage/recovery metrics and outcome classification |
+| `experiment_exports.py` | History rows and streaming CSV exports |
+| `plots/plot_simulation.py` | Plots and animations from recorded results |
+
+## Structural UML
+
+Key relationships and selected attributes are shown below. The same prepared scenario may be used by many independent trials; each strategy execution creates its own state.
 
 ```mermaid
 classDiagram
     direction TB
+    class PreparedScenario {
+        +ground_truth
+        +corrupted_prior
+        +uniform_prior
+        +target_valid_mask
+        +uav_traversable_mask
+        +reachable_mask
+        +start_position
+        +metadata
+        +validate_config()
+    }
     class TrialResult {
         +ground_truth
         +corrupted_prior
@@ -85,56 +120,48 @@ classDiagram
         +config
         +sensor
         +strategy
-        +run(initial_belief, target_position) SimulationResult
+        +run() SimulationResult
     }
     class SimulationConfig {
         +search_budget
         +regions_per_axis
         +random_seed
-        +resolve_start_position(map_shape)
+        +log_belief_checkpoints
+        +log_belief_entropy
     }
     class SimulationState {
         +position
         +target_position
-        +initial_belief
         +belief_map
-        +target_valid_mask
-        +uav_traversable_mask
-        +current_belief
-        +remaining_budget
-        +record_movement()
-        +record_observation()
+        +movements
+        +observations
         +start_region()
+        +record_region_entry()
         +complete_region()
+        +record_final_belief()
     }
     class DetectionModel {
         +P_D
-        +detect(observed_cell, target_cell, rng)
-        +negative_likelihood()
+        +detect()
     }
     class BeliefMap {
-        -_weights
-        -_total_mass
-        -_region_mass
-        +update_failure(cell, P_D)
-        +normalized_map()
+        +update_failure()
+        +probability()
         +region_probabilities()
-        +reconcile()
+        +normalized_map()
     }
     class BaseStrategy {
         <<abstract>>
         +updates_belief
-        +reset(initial_view)
-        +select_region(view) int
+        +reset()
+        +select_region() int
     }
     class FixedRankedStrategy {
-        -_ranking
         +ranking
-        +reset(initial_view)
-        +select_region(view) int
     }
-    class AdaptiveGreedyStrategy {
-        +select_region(view) int
+    class AdaptiveGreedyStrategy
+    class ConventionalCoverageStrategy {
+        +coverage_order
     }
     class StrategyView {
         +position
@@ -151,52 +178,40 @@ classDiagram
         +c0
         +c1
         +entry
-        +shape
         +slices
-        +cell_count
     }
-    class MovementStep {
-        +start
-        +end
-        +distance
-    }
-    class MovementEvent {
-        +start
-        +end
-        +distance
-        +total_distance
-        +phase
-    }
-    class ObservationResult {
-        +cell
-        +phase
-        +detected
-        +P_D
-    }
-    class ObservationEvent {
-        +index
-        +position
-        +phase
-        +detection_probability
-        +detected
-        +total_distance
-    }
+    class MovementStep
+    class MovementEvent
+    class ObservationResult
+    class ObservationEvent
     class BeliefSnapshot {
-        +observation_count
-        +position
-        +total_distance
-        +region_id
-        +completed_sweeps
-        +reason
         +belief
+        +reason
+        +total_distance
+    }
+    class BeliefCheckpoint {
+        +reason
+        +target_cell_probability
+        +target_region_probability
+        +target_region_rank
+        +entropy_bits
+    }
+    class RegionVisit {
+        +selection_index
+        +region_id
+        +selection_distance
+        +entry_distance
+        +end_distance
+        +completed
+        +probability_at_selection
     }
     class SimulationResult {
-        +strategy_name
-        +termination_reason
-        +target_position
-        +distance_traveled
         +success
-        +coverage_fraction
+        +termination_reason
+        +failure_class
+        +distance_traveled
+        +region_history
+        +belief_checkpoints
         +summary()
     }
     class TerminationReason {
@@ -210,6 +225,7 @@ classDiagram
     class ImpossibleObservationError
     class TransitRouteError
     class SweepRouteError
+    PreparedScenario ..> TrialResult : reusable inputs
     TrialResult o-- SimulationResult
     Simulator --> SimulationConfig
     Simulator --> DetectionModel
@@ -226,64 +242,86 @@ classDiagram
     SimulationState *-- MovementEvent
     SimulationState *-- ObservationEvent
     SimulationState *-- BeliefSnapshot
+    SimulationState *-- BeliefCheckpoint
+    SimulationState *-- RegionVisit
     SimulationResult --> SimulationConfig
     SimulationResult --> DetectionModel
     SimulationResult --> TerminationReason
     SimulationResult o-- MovementEvent
     SimulationResult o-- ObservationEvent
     SimulationResult o-- BeliefSnapshot
+    SimulationResult o-- BeliefCheckpoint
+    SimulationResult o-- RegionVisit
     SimulationResult ..> SimulationState : from_state
     BaseStrategy <|-- FixedRankedStrategy
     BaseStrategy <|-- AdaptiveGreedyStrategy
+    BaseStrategy <|-- ConventionalCoverageStrategy
     BaseStrategy ..> StrategyView
     StrategyView o-- Region
     BeliefMap ..> ImpossibleObservationError : raises
 ```
 
-The event objects and snapshot arrays are shared with the result rather than duplicated. The policy only receives `StrategyView`, never `SimulationState` or a finished result.
-
-## Sequence diagram: one episode
+## Sequence diagram: one episode within a trial
 
 ```mermaid
 sequenceDiagram
     participant R as Runner
+    participant P as Scenario preparation
     participant S as Simulator
     participant St as State
-    participant P as Policy
+    participant A as Policy
     participant M as Movement / sweep
     participant O as Observation integration
     participant B as BeliefMap
-    R->>R: Sample target; corrupt and mask prior
+    R->>P: prepare_scenario(truth, config, corruption, masks)
+    P-->>R: PreparedScenario
+    R->>R: Choose target and policy-specific prior
     R->>S: run(prior, target, masks)
     S->>St: Initialize state, floor, region cache
-    S->>M: Partition and determine reachable entries
-    S->>P: reset(initial StrategyView)
+    St->>St: Initial checkpoint / snapshot if enabled
+    S->>M: Determine reachable entries
+    S->>A: reset(initial StrategyView)
     loop Until termination
-        S->>P: select_region(view)
-        P-->>S: region ID
-        S->>St: start_region(id)
-        loop Transit and sweep observations
-            S->>M: Plan and execute affordable step
+        S->>A: select_region(view)
+        A-->>S: region ID
+        S->>St: start_region(id), record selection mass
+        loop Transit, if needed
+            S->>M: Execute affordable transit step
             M->>St: Record movement
-            S->>O: observe_and_update()
-            O->>St: Record sensor outcome
-            alt Eligible miss
+            S->>O: Sense if enabled and not shared entry
+            O->>St: Record observation
+            opt Eligible miss
                 O->>B: update_failure(cell, P_D)
-                B-->>O: Updated cached weights
             end
-            O->>St: Record interval snapshot if due
-            O-->>S: Observation result
-            Note over S,O: Stop immediately on hit or failure; entry sensing needs no new movement
+            O->>St: Save interval snapshot if due
         end
-        opt Actual sweep completed
-            S->>St: complete_region()
-            S->>St: Read regional masses
-            Note over S,P: Rebuild view for next decision if continuing
+        S->>St: record_region_entry()
+        loop Entry sensing and sweep
+            S->>O: observe_and_update()
+            O->>St: Record observation
+            opt Eligible miss
+                O->>B: update_failure(cell, P_D)
+            end
+            O->>St: Save interval snapshot if due
+            S->>M: Execute next affordable step if needed
         end
+        opt Actual coverage complete
+            S->>St: complete_region(), finalize visit
+            St->>St: Save sweep checkpoint / snapshot
+        end
+        Note over S,A: Rebuild restricted view only if continuing
     end
-    S->>St: record_final_belief()
+    S->>St: record_final_belief(), finalize interrupted visit
     S-->>R: SimulationResult
     R->>R: Build TrialResult; optional export and plots
 ```
 
-The sequence is a conceptual normal-path view. Initial occupancy may be sensed before movement, and transit arrival is recorded as a sweep observation. See [simulation engine](04-simulation.md) for termination details.
+This is a normal-path diagram, not an assertion that every episode reaches every step. An initial occupancy observation may occur before transit. Detection, route failure, an impossible observation or budget exhaustion may interrupt transit or a sweep. The no-progress guard can reject a proposed selection before a visit starts.
+
+## Information boundary
+
+The policy receives `StrategyView`, containing pose, regional geometry and masses, accessible IDs, remaining budget and completed sweeps. It does not receive state, target coordinates, target-specific diagnostics or results. The simulator and analysis code use privileged information only for sensing and evaluation. This is an architectural boundary, not a security sandbox.
+
+## Where to go next
+
+[Simulation lifecycle](04-simulation.md) explains movement and state. [Runner](08-runner.md) shows how to reuse scenarios. [Results](09-results.md) explains the recorded data.
