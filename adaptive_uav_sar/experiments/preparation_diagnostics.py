@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Iterable
 
 
 from .corruption_configs import PHASE6_CORRUPTIONS, phase6_simulation_config, prepare_corruption_scenarios
+from .experiment_config import EPSILON_VALUES, epsilon_ids_for_label
 from .regional_analysis import RegionalAnalysis, analyze_regions
 from .target_selection import ScenarioSelection, select_targets
 from .map_metrics import FloorDiagnostics, MapInformationMetrics, analyze_map_information, analyze_probability_floor
@@ -47,7 +48,9 @@ def prepare_diagnostics() -> tuple[PreparationReport, ...]:
         # diagnostics, not strategy assignments or physical episode records.
         floors = []
         for result in selections:
-            levels = (0., .01, .05, .10) if result.scenario_label in ('T1', 'T3a', 'T3b') else (0., .01)
+            # Keep preparation diagnostics aligned with the shared label-specific grid.
+            levels = tuple(EPSILON_VALUES[level]
+                           for level in epsilon_ids_for_label(result.scenario_label))
             for selection in result.selections:
                 for epsilon in levels:
                     floors.append(SelectedFloorDiagnostics(result.scenario_label, selection.percentile,

@@ -2,7 +2,7 @@
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
 **Date:** 2026-12-11  
-**Status:** Steps 6.1-6.5 approved; Steps 6.6-6.7 implemented and locally validated (547 passing tests). Step 6.8 is next; experimental execution pending.
+**Status:** Steps 6.1-6.8 complete and locally validated (627 tests). Step 6.9 design approved; Step 6.9.1 implemented and tested in a reconstructed package (19 new tests); local full regression pending. No pilot search performance results.
 
 ## 1. Research objective and scope
 
@@ -111,7 +111,7 @@ S6 is implemented, integrated into the trial runner, and locally validated. See 
 - B: matched corruption severity, using the union of unique A target coordinates across C0-C6; recalculate scenario labels for each map.
 - C: support sensitivity, using matched target/map/seed with epsilon levels from Section 4; overlaps A and potentially B.
 
-For B targets without a scenario label, or with multiple labels that imply different epsilon grids, exact manifest expansion needs to be specified before implementation. A suggested convention is E0/E1 for unlabeled targets and union of applicable epsilon levels for overlapping labels; this is not an additional approved decision.
+Approved in Step 6.9: assign E0/E1 to unlabeled matched targets; for multiply labeled matched targets take the ordered union of applicable grids. Preserve each label-specific grid for requested scenario rows. Group A uses original selection occurrences; Group B uses actual eligibility labels per map-target pair (or a null requested label for an empty set). Group C uses Group B conditions with S2/S3 at E0 and S5/S7 at each applicable level, including E0. A/B retain all seven strategy labels at E0 and applicable nonzero S5/S7 variants. Group C adds no physical conditions beyond B if effective inputs match. Preserve selection provenance separately.
 
 ### 5.3 Deduplication and execution
 
@@ -229,8 +229,8 @@ Join manifest labels to source episode results when aggregating; use requested s
 | 6.5 | Metrics and schemas | Approved |
 | 6.6 | Implement S6 conventional coverage and tests | Complete; 411 local tests passed |
 | 6.7 | Extend trial runner for explicit targets, S6, reusable map preparation and required diagnostics | Complete; 547 local tests passed |
-| 6.8 | Implement deterministic target selection and map metrics | Pending |
-| 6.9 | Generate experiment configuration matrix, manifest and verified deduplication | Pending |
+| 6.8 | Implement deterministic target selection and map metrics | Complete; 627 local tests passed |
+| 6.9 | Generate experiment configuration matrix, manifest and verified deduplication | 6.9.1 implemented; local regression pending |
 | 6.10 | Batch runner, parallel/resume support, exports and unit tests | Pending |
 | 6.11 | Pilot experiments and runtime/storage verification | Pending |
 | 6.12 | Execute controlled suite | Pending |
@@ -241,7 +241,7 @@ Proposed package location: `adaptive_uav_sar/experiments/` with configuration, c
 
 ## 8. Decision provenance and limitations
 
-All ten decisions in 6.1, twelve in 6.2, ten in 6.3, thirteen in 6.4 and sixteen in 6.5 were explicitly approved in the Phase 6 design conversation (61 approvals total). This document consolidates those decisions. Clarifications marked as suggested or implementation details are not separately approved: exact percentile/tie handling, epsilon expansion for unlabeled/multiply labeled B targets, statistical aggregation/bootstrap implementation, and output/resume mechanics. The original Part 1 design produced no source code or simulations; Step 6.6 source and tests have since been authored (see Section 9). Recompute map and candidate statistics in the pilot; no earlier conversational numerical values are relied on as verified results.
+All ten decisions in 6.1, twelve in 6.2, ten in 6.3, thirteen in 6.4 and sixteen in 6.5 were explicitly approved in the Phase 6 design conversation (61 approvals total). This document consolidates those decisions. At the original design checkpoint, percentile/tie handling, epsilon expansion for unlabeled/multiply labeled B targets, statistical aggregation/bootstrap implementation, and output/resume mechanics remained to be approved. The Step 6.8 and Step 6.9 decisions below supersede the first two unresolved items; statistical aggregation and execution/resume mechanics remain for subsequent steps. The original Part 1 design produced no source code or simulations; Step 6.6 source and tests have since been authored (see Section 9). Recompute map and candidate statistics in the pilot; no earlier conversational numerical values are relied on as verified results.
 
 Related sources: `search_strategies.md`, `simulation_assumptions.md`, `heatmap_corruption.md`, `detection_model_and_probability_support.md`, `closed_loop_simulator.md`, `implementation_progress.md`, `validation_report.md`, and current Python implementations of the runner, configuration, results, corruption and support functions. Current source interfaces take precedence over obsolete architecture proposals; the explicit experiment settings above take precedence over older defaults.
 
@@ -403,7 +403,7 @@ Regional classification is a research-only way to distinguish important, ordinar
 | 6.8.2 | Regional analysis | Complete; 577 local tests passed |
 | 6.8.3 | Deterministic target selection | Complete; 595 local tests passed |
 | 6.8.4 | Map information metrics and support diagnostics | Complete; 613 local tests passed |
-| 6.8.5 | Integration, diagnostic heatmaps and regression | Implemented; local validation pending |
+| 6.8.5 | Integration, diagnostic heatmaps and regression | Complete; 627 local tests passed |
 
 ### Step 6.8.1 implementation
 
@@ -550,3 +550,70 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Next: confirm full local regression and inspect actual diagnostic outputs, then close Step 6.8. Step 6.9 will address experiment manifest, matched targets, epsilon assignment and physical episode deduplication. Step 6.10 will handle batch execution. No pilot performance results yet.
+
+
+## Step 6.8.5 local validation closure
+
+The supplied local regression reports 627 tests in 11.713 seconds, OK. The preparation archive verifies seven maps, 175 regional records, 42 map-scenario pairs (21 available), 63 selection records, 45 distinct physical coordinates and 192 floor diagnostic rows. These supersede earlier pending-validation notes.
+
+## Step 6.9 design approvals and Step 6.9.1 implementation (2026-12-11)
+
+The user approved all twelve Step 6.9 decisions before implementation:
+
+1. E0/E1 for matched targets with empty actual eligibility labels.
+2. Ordered union of applicable grids for overlapping labels, without adding unapproved epsilon levels to an individual scenario analysis.
+3. Group A uses selected occurrences; B uses all matched targets; C uses B conditions with S2/S3 controls and S5/S7 sensitivity variants.
+4. Preserve original selection provenance, actual eligibility and requested scenario labels separately.
+5. Retain explicit S5/S7 E0 requests; nonzero epsilon is exclusive to S5/S7.
+6. Use nested pilot/controlled/extended seed schedules; episode IDs are stable for shared effective inputs and seeds, never merge distinct seeds.
+7. Coordinate-based target IDs; deterministic content-based experiment, request and episode IDs using canonical serialization and SHA-256.
+8. Limit deduplication to approved candidate equivalences and identical requests; never merge merely because observed trajectories happen to match.
+9. Compare exact effective initialized priors, policy implementations, masks, target, sensor, seed, geometry, budget, logging and simulation compatibility. Check the actual state initialization path, including normalization in positive-epsilon floor calls even when no valid zeros exist.
+10. Verify effective inputs and actual small simulation behavior before enabling reuse; fail closed when verification is absent or fails. Compare movement, observations, region histories, belief diagnostics, outcomes and scalar metrics, excluding intentional request-label differences only.
+11. Separate target registry/provenance, matched-target diagnostics, requested manifest and physical episode plan. Direct source episode references; no alias chains. Distinguish planned reuse from completed result reuse. Reused episodes are not independent samples.
+12. Use compact checkpoints and region histories, disable full snapshots and individual plots/animations, keep entropy optional (off by default). Report requested rows, distinct configurations, unique physical episodes, and savings. Runtime/storage measurements belong to the pilot.
+
+### Implementation roadmap
+
+| Substep | Task | Status |
+|---|---|---|
+| 6.9.1 | Shared experiment configuration | Implemented; 19 new tests passed in reconstructed package; local full regression pending |
+| 6.9.2 | Target registry, provenance and matched eligibility | Pending |
+| 6.9.3 | Requested configuration matrix and deterministic IDs | Pending |
+| 6.9.4 | Effective episode identity and equivalence verification | Pending |
+| 6.9.5 | Manifest, physical episode plan, exports and workload reports | Pending |
+| 6.9.6 | Integration, actual manifests, regression and documentation | Pending |
+
+### Step 6.9.1 interfaces
+
+New `adaptive_uav_sar/experiments/experiment_config.py` is a configuration-only module. It defines immutable protocol mappings for E0-E3, scenario-specific grids, groups, strategies and sensor schedules. `epsilon_ids_for_label(label)` returns the specific approved grid, including E0/E1 for `None`; `epsilon_ids_for_labels(labels)` returns the ordered union, including E0/E1 for an empty iterable. A None member of actual eligibility labels is invalid; use an empty tuple instead. Unknown labels are rejected. Keep union calculations separate from label-specific requests.
+
+Frozen `StrategyConfig(strategy, epsilon_id='E0')` retains requested labels and exposes numeric `.epsilon`. It rejects unsupported strategy/epsilon IDs and nonzero floors on S1/S2/S3/S4/S6. `strategy_configurations(group, epsilon_ids)` returns an immutable ordered tuple, strategy first and then epsilon in protocol order. It accepts the two approved grids only, canonicalizes input order and repeated epsilon IDs, and performs no equivalence mapping.
+
+| Group | Full grid requests | Partial grid requests |
+|---|---:|---:|
+| A | 13 | 9 |
+| B | 13 | 9 |
+| C | 10 | 6 |
+
+A/B counts contain all seven E0 labels and six or two nonzero S5/S7 variants. C contains S2/S3 at E0 and all applicable S5/S7 levels. The two E0 pairs would reduce A/B counts to 11 or 7 and C to 8 or 4 only after verification in 6.9.4. Cross-corruption reuse is also deferred. Counts here are per map-target-label condition before sensor-seed expansion, not final workload counts.
+
+Frozen `ExperimentConfig(seed_schedule='pilot', log_belief_entropy=False)` exposes `.sensor_seeds` (pilot 1000-1002, controlled 1000-1029, extended 1000-1099). `.simulation_config(sensor_seed=None)` uses the first selected seed if omitted, rejects other seeds outside the schedule, and delegates to `phase6_simulation_config()` with only seed and approved compact logging overrides: no full-map snapshots, compact checkpoints enabled, entropy configurable. Base probability floor remains zero; `.sensor()` returns the existing `DetectionModel(P_D=0.8)`. Region history capture is already unconditional. No cutoff, plotting, simulator execution or file export occurs in the configuration module. Existing generic simulator defaults remain unchanged. The current protocol does not allow arbitrary epsilon grids or seed schedules; this is a deliberate validation choice for the controlled suite.
+
+`adaptive_uav_sar/experiments/preparation_diagnostics.py` now imports the shared epsilon mapping and label-specific helper. Only the duplicate hardcoded grid is replaced. Hypothetical preparation flooring and all previous CSV schemas remain unchanged. No changes to corruption, target selection, state, strategy, movement, sensing or Bayesian code.
+
+### Validation
+
+Main branch accessed read-only. Both supplied research documents matched the current GitHub blob hashes before updating (`e4c91a4a3936ebdc55165f00afa1cb4462a5cfe7`, `b9b0ac4db45654c7eb037662ca276abfb0f9e8d8`). The original preparation module was reconstructed and verified against blob `2fa21a1a9bb58caf48987da701e7bc12e828a15c` before the minimal edit. New and updated Python files compile. All 19 tests in `test_experiment_config.py` passed in 0.011 seconds against reconstructed main-branch dependencies. The five actual production dependency files (config, corruption_configs, detection_model, target_selection, regional_analysis) were individually matched to their GitHub blob hashes. No replacement implementations or stubs were used. The tests exercise the actual simulator config and detection model but do not run a full episode.
+
+The existing Step 6.8 preparation archive independently confirms that all 192 floor-diagnostic rows, keyed by map, selection label, percentile and coordinate, match the new shared epsilon grids exactly. Applying the new Group A strategy expansion to the 63 existing selected records gives 699 requested strategy configurations before seed expansion (2,097 at three seeds; 20,970 at 30 seeds). These are partial request counts, not final manifest or deduplicated workload counts. No search performance results were generated.
+
+The complete repository cannot be cloned into the container because GitHub DNS resolution fails; the full 627-test baseline and real preparation pipeline have not been rerun here. Expected local full regression after installation: 646 tests (627 + 19), pending confirmation. Run from the repository root:
+
+```bash
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_experiment_config.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_experiment_preparation.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_9_1.txt
+```
+
+Next: validate locally, then implement 6.9.2 (the 45-coordinate registry, selection provenance and 315 recalculated map-target records). Reuse one candidate enumeration per map and index by coordinate. All twelve decisions are approved, but global IDs, actual matched-label counts, equivalence verification, manifest exports and final workload are not yet implemented. Batch execution remains in Step 6.10. No remote writes.
