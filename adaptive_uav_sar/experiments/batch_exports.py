@@ -13,7 +13,7 @@ import tempfile
 from typing import Iterable, Iterator
 
 from .analysis_reconstruction import ANALYSIS_FIELDS, SUMMARY_FIELDS, archive_rows, reconstruct
-from .batch_runner import _open_execution
+from .batch_runner import _open_execution, execution_purpose
 from .coordinator_lock import coordinator_lock
 from .result_store import ResultStore
 
@@ -101,7 +101,7 @@ def export_batch(output_dir: Path, *, export_dir: Path | None = None) -> dict:
                 _csv(staging/'analysis_results.csv', (*req_fields,*ANALYSIS_FIELDS), analysis)
                 counts = Counter(statuses.values())
                 summary = dict(schema_version='phase6-export-v1', experiment_id=validated.matrix.experiment_id,
-                               manifest_digest=validated.manifest_digest, purpose='validation_only',
+                               manifest_digest=validated.manifest_digest, purpose=execution_purpose(validated, scope),
                                selected_physical_episodes=len(scope), completed_physical_episodes=len(summaries),
                                selected_analysis_requests=len(analysis), completed_analysis_requests=sum(r['result_available'] for r in analysis),
                                total_planned_requests=len(requests), total_planned_episodes=len(episodes),

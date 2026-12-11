@@ -40,6 +40,17 @@ test_sweep_progress (test_base_strategy.TestBaseStrategy.test_sweep_progress) ..
 test_terminal_state (test_base_strategy.TestBaseStrategy.test_terminal_state) ... ok
 test_wrong_partition (test_base_strategy.TestBaseStrategy.test_wrong_partition) ... ok
 test_zero_mass_region (test_base_strategy.TestBaseStrategy.test_zero_mass_region) ... ok
+test_cli_and_lock (test_batch_exports.TestBatchExports.test_cli_and_lock) ... ok
+test_deterministic_no_replay (test_batch_exports.TestBatchExports.test_deterministic_no_replay) ... ok
+test_exports_and_checksums (test_batch_exports.TestBatchExports.test_exports_and_checksums) ... ok
+test_named_alias_equivalence (test_batch_exports.TestBatchExports.test_named_alias_equivalence) ... ok
+test_partial_export (test_batch_exports.TestBatchExports.test_partial_export) ... ok
+test_fanout_and_links (test_batch_exports.TestReconstruction.test_fanout_and_links) ... ok
+test_missing_results (test_batch_exports.TestReconstruction.test_missing_results) ... ok
+test_no_selected_episodes (test_batch_exports.TestReconstruction.test_no_selected_episodes) ... ok
+test_placeholder (test_batch_exports.TestReconstruction.test_placeholder) ... ok
+test_requested_metadata (test_batch_exports.TestReconstruction.test_requested_metadata) ... ok
+test_undefined_ratio_and_schema (test_batch_exports.TestReconstruction.test_undefined_ratio_and_schema) ... ok
 test_artifacts_and_maps (test_batch_runner.TestBatchRunner.test_artifacts_and_maps) ... ok
 test_cli_requires_scope (test_batch_runner.TestBatchRunner.test_cli_requires_scope) ... ok
 test_cli_run (test_batch_runner.TestBatchRunner.test_cli_run) ... ok
@@ -97,6 +108,17 @@ test_transit_updates_disabled (test_belief_integration.TestBeliefIntegration.tes
 test_transit_updates_enabled (test_belief_integration.TestBeliefIntegration.test_transit_updates_enabled) ... ok
 test_zero_sensor_probability (test_belief_integration.TestBeliefIntegration.test_zero_sensor_probability) ... ok
 test_zero_support_without_floor (test_belief_integration.TestBeliefIntegration.test_zero_support_without_floor) ... ok
+test_benchmark_bounds (test_benchmark.TestBenchmark.test_benchmark_bounds) ... ok
+test_inspection (test_benchmark.TestBenchmark.test_inspection) ... ok
+test_nested_selection (test_benchmark.TestBenchmark.test_nested_selection) ... ok
+test_quantile (test_benchmark.TestBenchmark.test_quantile) ... ok
+test_reject_full_and_duplicate_scope (test_benchmark.TestBenchmark.test_reject_full_and_duplicate_scope) ... ok
+test_scientific_digest (test_benchmark.TestBenchmark.test_scientific_digest) ... ok
+test_stratum_coverage (test_benchmark.TestBenchmark.test_stratum_coverage) ... ok
+test_timed_command (test_benchmark.TestBenchmark.test_timed_command) ... ok
+test_real_matched_runs (test_benchmark.TestBenchmarkIntegration.test_real_matched_runs) ... Benchmark n3_w1
+Benchmark n3_w2
+ok
 test_config_is_immutable (test_config.TestSimulationConfig.test_config_is_immutable) ... ok
 test_custom_settings (test_config.TestSimulationConfig.test_custom_settings) ... ok
 test_default_start_position (test_config.TestSimulationConfig.test_default_start_position) ... ok
@@ -328,6 +350,12 @@ test_single_region (test_fixed_rank.TestFixedRankedStrategy.test_single_region) 
 test_surrounding_mass_tie (test_fixed_rank.TestFixedRankedStrategy.test_surrounding_mass_tie) ... ok
 test_uneven_partition (test_fixed_rank.TestFixedRankedStrategy.test_uneven_partition) ... ok
 test_zero_mass_regions (test_fixed_rank.TestFixedRankedStrategy.test_zero_mass_regions) ... ok
+test_interrupted_full_scope_resume_export (test_full_pilot.TestFullPilotIntegration.test_interrupted_full_scope_resume_export) ... ok
+test_scope_and_purpose_tampering (test_full_pilot.TestFullPilotIntegration.test_scope_and_purpose_tampering) ... ok
+test_cli_conflicting_scope (test_full_pilot.TestFullPilotScope.test_cli_conflicting_scope) ... ok
+test_cli_full_flag (test_full_pilot.TestFullPilotScope.test_cli_full_flag) ... ok
+test_explicit_full_scope (test_full_pilot.TestFullPilotScope.test_explicit_full_scope) ... ok
+test_nonpilot_full_scope (test_full_pilot.TestFullPilotScope.test_nonpilot_full_scope) ... ok
 test_cleanup (test_manifest.TestManifest.test_cleanup) ... ok
 test_config_checksums (test_manifest.TestManifest.test_config_checksums) ... ok
 test_deterministic (test_manifest.TestManifest.test_deterministic) ... ok
@@ -429,6 +457,23 @@ test_target_with_zero_prior_mass (test_observation.TestObservation.test_target_w
 test_transit_detection_without_updates (test_observation.TestObservation.test_transit_detection_without_updates) ... ok
 test_transit_disabled (test_observation.TestObservation.test_transit_disabled) ... ok
 test_zero_probability (test_observation.TestObservation.test_zero_probability) ... ok
+test_cli_parallel (test_parallel_execution.TestParallelIntegration.test_cli_parallel) ... ok
+test_parallel_resume_noop (test_parallel_execution.TestParallelIntegration.test_parallel_resume_noop) ... ok
+test_resume_with_changed_workers (test_parallel_execution.TestParallelIntegration.test_resume_with_changed_workers) ... Target: (4, 4) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
+Strategy   Termination                 Distance      Obs   Sweeps   Coverage
+S6         detected                        0.00        1        0      1.56%
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpho8p9zvi/trial
+Target: (7, 7) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
+Strategy   Termination                 Distance      Obs   Sweeps   Coverage
+S3         budget_exhausted               15.00       16        0     20.31%
+S6         budget_exhausted               14.66       14        0     20.31%
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpnmz59blx/trial
+ok
+test_spawn_equivalence (test_parallel_execution.TestParallelIntegration.test_spawn_equivalence) ... ok
+test_bounded_scheduler (test_parallel_execution.TestScheduler.test_bounded_scheduler) ... ok
+test_close_stops_submission (test_parallel_execution.TestScheduler.test_close_stops_submission) ... ok
+test_invalid_workers (test_parallel_execution.TestScheduler.test_invalid_workers) ... ok
+test_worker_exception (test_parallel_execution.TestScheduler.test_worker_exception) ... ok
 test_blocked_goal (test_pathfinding.TestPathfinding.test_blocked_goal) ... ok
 test_blocked_start (test_pathfinding.TestPathfinding.test_blocked_start) ... ok
 test_determinism (test_pathfinding.TestPathfinding.test_determinism) ... ok
@@ -834,15 +879,6 @@ test_t2_boundary (test_target_selection.TestTargetSelection.test_t2_boundary) ..
 test_two (test_target_selection.TestTargetSelection.test_two) ... ok
 
 ----------------------------------------------------------------------
-Ran 774 tests in 133.189s
+Ran 808 tests in 249.826s
 
 OK
-Target: (4, 4) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
-Strategy   Termination                 Distance      Obs   Sweeps   Coverage
-S6         detected                        0.00        1        0      1.56%
-Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmp4z35uzah/trial
-Target: (7, 7) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
-Strategy   Termination                 Distance      Obs   Sweeps   Coverage
-S3         budget_exhausted               15.00       16        0     20.31%
-S6         budget_exhausted               14.66       14        0     20.31%
-Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpnixf6abt/trial

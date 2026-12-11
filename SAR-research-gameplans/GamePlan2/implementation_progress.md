@@ -1453,3 +1453,33 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Review benchmark_report.json and regression_step6_10_9.txt before Step 6.10.10. Full pilot requires separate explicit approval.
+
+
+## Step 6.10.9 closure and Step 6.10.10 - Full pilot execution
+
+Step 6.10.9 is complete. The local regression passed all 802 tests in 221.967 seconds. All nine benchmark configurations completed, totaling 843 validation executions across 200 distinct canonical IDs. No infrastructure errors were reported. All 58 physical strata were represented in the 60- and 200-episode subsets. The nine recorded scientific digests, analysis, execution-status and history checksums were checked for equality across worker counts within each subset size; all matched. Benchmark manifest digest 3f469f868a120d64bff2f255e6a7c0d08deddc3381262a758ded03042b8460ff matches the original archived manifest. Validation results are not imported into the pilot.
+
+### Resource review and approval
+
+The 200-episode batch elapsed times for one, two and four workers were 4.052, 4.970 and 4.237 seconds; measured full CLI run times were 6.793, 7.618 and 6.859 seconds. Sampled peak run process-tree RSS was 145.7, 440.7 and 730.8 MB respectively (summed RSS, potentially double-counting shared pages). The serial export reached about 255.8 MB sampled RSS. Serial full-pilot batch projections from the 60- and 200-episode subsets were 134.65 and 135.47 seconds. The larger sample projects approximately 68.14 MB SQLite, 50.58 MB CSV exports and 15.35 MB fixed inputs/maps (134.07 MB core artifacts). Allow at least 500 MB free disk space; projections are not guarantees. Nested samples are not independent and parallel startup overhead may make parallel extrapolation pessimistic. Further optimization is not required for this pilot.
+
+Josh explicitly approved the full pilot on December 11, 2026, with one worker, fail-fast error handling, no imported validation results, original pilot sensor seeds 1000/1001/1002, search budget 20,000 cell units, P_D=0.8, compact checkpoints, region histories, entropy logging disabled and full belief snapshots disabled. The original experiment ID is exp_295946fda1057eda8627c1c89cd3321fb364cf64c13835576e26a5abab349b75. Use the original validated manifest at results/phase6_pilot_manifest and a new directory results/phase6_pilot_execution. Do not regenerate or bypass incompatible manifests silently.
+
+### Implementation
+
+`run_experiments run --all` is an explicit alternative to `--limit` or `--episode-id`. `select_scope(..., all_episodes=True)` selects all canonical IDs in lexicographic order and requires the pilot seed schedule. Ordinary limits and ID lists still require proper validation subsets; conflicting or absent scope flags fail. Full executions are labeled `purpose=full_pilot`, derived from the validated scope. Reopening requires that the full scope matches the ordered canonical inventory exactly. Status, resume and exports support both purposes; existing validation directories remain compatible. The SQLite schema and scientific fingerprints are unchanged. Each episode still commits and logs independently. Full-pilot progress callbacks now run every 100 finished attempts, on error and at the end of the eligible scope to avoid repeated full-store scans. Incomplete selected requests remain explicit missing results, not failed searches. No automatic full-pilot import or rerun is introduced.
+
+Changed files: adaptive_uav_sar/experiments/batch_runner.py, adaptive_uav_sar/experiments/batch_exports.py, adaptive_uav_sar/run_experiments.py, unittests/test_batch_runner.py; new unittests/test_full_pilot.py. Six new test methods cover full authorization, nonpilot rejection, CLI forwarding/conflicts, interrupted full-scope recovery/export, and scope/purpose tampering. Existing CLI guard test now rejects conflicting flags instead of rejecting the approved all flag. Four scope/CLI tests and two full-scope infrastructure tests passed in an isolated harness using real archived plan rows (6,654 episodes, 22,380 requests), real SQLite, actual batch/export code and synthetic simulator payloads/maps with mocked loader compatibility. Authentic full-scope integration tests are bounded to at most two real completed episodes and deliberate interrupts; they do not execute the pilot. Expected local full regression: 808 tests (802 + 6). No actual pilot simulations were executed in the assistant environment, and no remote repository files were changed.
+
+### Local run procedure
+
+```bash
+python -m unittest discover -s unittests -p 'test_full_pilot.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_10.txt
+python -m adaptive_uav_sar.run_experiments validate --manifest-dir results/phase6_pilot_manifest
+python -m adaptive_uav_sar.run_experiments run --manifest-dir results/phase6_pilot_manifest --output-dir results/phase6_pilot_execution --all --workers 1
+python -m adaptive_uav_sar.run_experiments status --output-dir results/phase6_pilot_execution
+python -m adaptive_uav_sar.run_experiments export --output-dir results/phase6_pilot_execution
+```
+
+Only launch after the local tests pass and validation confirms the approved experiment ID and counts. If interrupted, resume the same execution directory with `python -m adaptive_uav_sar.run_experiments resume --output-dir results/phase6_pilot_execution --workers 1`; inspect errors before explicitly retrying them. Do not delete or overwrite the run directory. Once complete, expect 6,654 completed physical episodes, 22,380 completed analysis requests and no pending/running/interrupted/error statuses. A scientifically unsuccessful search can still be a completed episode. Send regression_step6_10_10.txt, execution_summary.json and exports/export_summary.json for review before Step 6.10.11. Step 6.10.10 remains open pending actual local pilot execution and evidence; the pilot has not yet started at the time of this update.

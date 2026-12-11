@@ -1,4 +1,4 @@
-"""Validate, execute, inspect or resume a Phase 6 validation subset."""
+"""Validate, execute, inspect, resume or export a Phase 6 subset or full pilot."""
 from __future__ import annotations
 
 import argparse
@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument('--output-dir', type=Path, required=True)
     scope = run.add_mutually_exclusive_group(required=True)
     scope.add_argument('--limit', type=int)
+    scope.add_argument('--all', action='store_true', dest='all_episodes',
+                       help='Explicitly execute every canonical episode in a pilot manifest.')
     scope.add_argument('--episode-id', action='append', dest='episode_ids')
     run.add_argument('--workers', type=_positive_workers, default=1)
     run.add_argument('--continue-on-error', action='store_true')
@@ -68,8 +70,10 @@ def main(argv: list[str] | None = None) -> int:
         validated = load_manifest(args.manifest_dir)
         state = run_serial(validated, args.output_dir, limit=args.limit,
                            episode_ids=None if args.episode_ids is None else tuple(args.episode_ids),
-                           continue_on_error=args.continue_on_error, progress=progress, workers=args.workers)
-    print(f"Validation batch: {state['completed']}/{state['selected']} completed; {state['error']} errors")
+                           all_episodes=args.all_episodes, continue_on_error=args.continue_on_error,
+                           progress=progress, workers=args.workers)
+    label = 'Full pilot' if state.get('purpose') == 'full_pilot' else 'Validation batch'
+    print(f"{label}: {state['completed']}/{state['selected']} completed; {state['error']} errors")
     print(f'Output directory: {args.output_dir}')
     return 0 if state['completed'] == state['selected'] else 1
 

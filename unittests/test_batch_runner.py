@@ -126,10 +126,10 @@ class TestBatchRunner(unittest.TestCase):
         self.assertEqual((state['running'],state['error'],state['pending']),(1,0,2))
 
     def test_cli_requires_scope(self) -> None:
-        # Reject implicit execution, full pilot flags and invalid worker counts before loading.
+        # Reject implicit execution, conflicting scope flags and invalid worker counts before loading.
         base = ['run','--manifest-dir','unused','--output-dir',str(self.output)]
         with patch('adaptive_uav_sar.run_experiments.load_manifest') as loader, redirect_stderr(StringIO()):
-            for extra in ([],['--all'],['--limit','1','--workers','0']):
+            for extra in ([],['--all','--limit','1'],['--limit','1','--workers','0']):
                 with self.assertRaises(SystemExit): main(base+extra)
             loader.assert_not_called()
 

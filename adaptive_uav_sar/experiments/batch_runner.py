@@ -1,4 +1,4 @@
-"""Run or resume explicitly selected validation episodes using one coordinator."""
+"""Run or resume an explicit validation subset or full pilot using one coordinator."""
 from __future__ import annotations
 
 from collections import Counter
@@ -39,11 +39,16 @@ def _write_json(path: Path, value: object) -> None:
 
 
 def select_scope(validated: ValidatedManifest, *, limit: int | None = None,
-                 episode_ids: tuple[str, ...] | None = None) -> tuple[str, ...]:
-    """Return a deterministic proper subset; never implicitly launch the pilot."""
-    if (limit is None) == (episode_ids is None):
-        raise ValueError('Specify exactly one of limit or episode_ids.')
+                 episode_ids: tuple[str, ...] | None = None,
+                 all_episodes: bool = False) -> tuple[str, ...]:
+    """Require one explicit scope; only the pilot schedule permits all episodes."""
+    if type(all_episodes) is not bool or sum((limit is not None, episode_ids is not None, all_episodes)) != 1:
+        raise ValueError('Specify exactly one of limit, episode_ids or all_episodes.')
     available = sorted(e.episode_id for e in validated.plan.episodes)
+    if all_episodes:
+        if validated.matrix.config.seed_schedule != 'pilot' or not available:
+            raise ValueError('Full execution requires a nonempty pilot manifest.')
+        return tuple(available)
     if limit is not None:
         if type(limit) is not int or not 0 < limit < len(available):
             raise ValueError('Limit must select a nonempty proper validation subset.')
@@ -55,6 +60,11 @@ def select_scope(validated: ValidatedManifest, *, limit: int | None = None,
         raise ValueError('Select distinct canonical IDs in a proper validation subset.')
     # Explicit order is preserved; limits use lexicographic episode ID order.
     return tuple(episode_ids)
+
+
+def execution_purpose(validated: ValidatedManifest, scope: tuple[str, ...]) -> str:
+    """Classify an already validated scope without trusting derived summaries."""
+    return 'full_pilot' if len(scope) == len(validated.plan.episodes) else 'validation_only'
 
 
 def _provenance() -> dict:
@@ -103,7 +113,7 @@ def _open_execution(directory: Path) -> tuple[ValidatedManifest, tuple[str, ...]
     from .experiment_matrix import array_fingerprint
     config = _strict_json((directory / 'execution_config.json').read_bytes())
     if (config.get('schema_version') != SCHEMA_VERSION
-            or config.get('purpose') != 'validation_only'):
+            or config.get('purpose') not in ('validation_only', 'full_pilot')):
         raise ValueError('Unsupported execution directory or purpose.')
     validate_workers(config.get('workers'))
     validated = load_manifest(directory / 'inputs')
@@ -115,7 +125,12 @@ def _open_execution(directory: Path) -> tuple[ValidatedManifest, tuple[str, ...]
     ids = config.get('episode_ids')
     if not isinstance(ids, list) or any(type(x) is not str for x in ids):
         raise ValueError('Invalid archived execution scope.')
-    scope = select_scope(validated, episode_ids=tuple(ids))
+    if config['purpose'] == 'full_pilot':
+        scope = select_scope(validated, all_episodes=True)
+        if tuple(ids) != scope:
+            raise ValueError('Archived full-pilot scope differs from the canonical plan.')
+    else:
+        scope = select_scope(validated, episode_ids=tuple(ids))
     arrays, index = _map_inventory(validated)
     path = directory / 'scenarios' / 'shared_maps.npz'
     expected_maps = dict(file='scenarios/shared_maps.npz',
@@ -136,7 +151,7 @@ def _counts(store: ResultStore, validated: ValidatedManifest, scope: tuple[str, 
     """Derive durable progress and cumulative committed timings from SQLite."""
     counts = Counter(store.statuses().values())
     simulation, extraction = store.committed_timings()
-    return dict(experiment_id=validated.matrix.experiment_id, purpose='validation_only',
+    return dict(experiment_id=validated.matrix.experiment_id, purpose=execution_purpose(validated, scope),
                 selected=len(scope), **{s:counts[s] for s in ('pending','running','completed','error','interrupted')},
                 simulation_seconds=simulation, extraction_seconds=extraction)
 
@@ -152,6 +167,8 @@ def _execute(store: ResultStore, executor: EpisodeExecutor, validated: Validated
     The existing attempt is recovered by the next explicit resume command.
     """
     persistence = 0.0
+    finished_count = 0
+    full_pilot = execution_purpose(validated, scope) == 'full_pilot'
     initial = store.statuses()
     previously_completed = sum(s == 'completed' for s in initial.values())
     # Append a newline if a hard crash left a partial last log record. The log
@@ -201,7 +218,7 @@ def _execute(store: ResultStore, executor: EpisodeExecutor, validated: Validated
 
             def finish(eid: str, attempt: int, payload, error: str | None,
                        trace: str | None) -> None:
-                nonlocal persistence
+                nonlocal persistence, finished_count
                 if error is not None:
                     store.record_error(eid, attempt, error)
                     event('episode_error', episode_id=eid, attempt=attempt, traceback=trace)
@@ -214,7 +231,11 @@ def _execute(store: ResultStore, executor: EpisodeExecutor, validated: Validated
                           simulation_seconds=payload.simulation_seconds,
                           extraction_seconds=payload.extraction_seconds,
                           persistence_seconds=duration)
-                if progress is not None:
+                finished_count += 1
+                # Avoid scanning all 6,654 statuses and cumulative timings on
+                # every full-pilot completion; commit and log each episode as before.
+                if progress is not None and (not full_pilot or finished_count % 100 == 0
+                                             or finished_count == len(eligible) or error is not None):
                     state = snapshot()
                     progress(f"Completed {state['completed']}/{len(scope)} | errors {state['error']} | pending {state['pending']} | elapsed {state['elapsed_seconds']:.2f}s")
 
@@ -251,13 +272,13 @@ def _execute(store: ResultStore, executor: EpisodeExecutor, validated: Validated
 
 def run_serial(validated: ValidatedManifest, output_dir: Path, *,
                limit: int | None = None, episode_ids: tuple[str, ...] | None = None,
-               continue_on_error: bool = False,
+               all_episodes: bool = False, continue_on_error: bool = False,
                progress: Callable[[str], None] | None = None, workers: int = 1) -> dict:
-    """Create a fresh validation run and commit every selected episode with the requested worker count."""
+    """Create a fresh explicit validation subset or full pilot; never import prior results."""
     if not isinstance(validated, ValidatedManifest):
         raise TypeError('Expected a ValidatedManifest.')
     validate_workers(workers)
-    scope = select_scope(validated, limit=limit, episode_ids=episode_ids)
+    scope = select_scope(validated, limit=limit, episode_ids=episode_ids, all_episodes=all_episodes)
     executor = EpisodeExecutor(validated)
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=False)
@@ -272,7 +293,7 @@ def run_serial(validated: ValidatedManifest, output_dir: Path, *,
         _write_json(directory / 'execution_config.json', dict(
             schema_version=SCHEMA_VERSION, experiment_id=validated.matrix.experiment_id,
             manifest_digest=validated.manifest_digest, compatibility_id=validated.plan.compatibility_id,
-            purpose='validation_only', episode_ids=scope, workers=workers,
+            purpose=execution_purpose(validated, scope), episode_ids=scope, workers=workers,
             continue_on_error=continue_on_error, provenance=provenance, maps=maps,
             created_at=_now()))
         with ResultStore(directory / 'execution.sqlite3', validated, scope, create=True) as store:
