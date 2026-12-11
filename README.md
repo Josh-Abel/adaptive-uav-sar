@@ -79,6 +79,54 @@ python -m adaptive_uav_sar.experiments.manifest \
 
 This creates the nine-file experiment plan, with 22,380 requested analysis conditions and 6,654 verified physical episodes in the current pilot. The command runs representative equivalence checks, not the pilot itself. See [experiment preparation](docs/12-experiment-preparation.md) and the [manifest guide](docs/13-experiment-manifest.md). Use a new output directory.
 
+### Execute a validation batch
+
+Once the manifest exists, validate its archived inputs and run a small subset:
+
+```bash
+python -m adaptive_uav_sar.run_experiments validate \
+  --manifest-dir results/phase6_pilot_manifest
+
+python -m adaptive_uav_sar.run_experiments run \
+  --manifest-dir results/phase6_pilot_manifest \
+  --output-dir results/validation_batch \
+  --limit 21 --workers 1
+```
+
+The batch runner executes canonical physical episodes and commits each completed result to SQLite. The original manifest stays unchanged. Use a new execution directory for each independent run. Multiple workers are supported, but one worker was selected for the initial pilot after benchmarking.
+
+### Execute, resume and export the full pilot
+
+To reproduce the complete pilot in a compatible environment, use an explicit `--all` flag and a fresh output directory. Skip the run command if the pilot already exists.
+
+```bash
+python -m adaptive_uav_sar.run_experiments run \
+  --manifest-dir results/phase6_pilot_manifest \
+  --output-dir results/phase6_pilot_execution \
+  --all --workers 1
+```
+
+If execution is interrupted, resume the existing directory instead of starting over:
+
+```bash
+python -m adaptive_uav_sar.run_experiments resume \
+  --output-dir results/phase6_pilot_execution --workers 1
+```
+
+Inspect completion and generate the analysis tables without replaying simulations:
+
+```bash
+python -m adaptive_uav_sar.run_experiments status \
+  --output-dir results/phase6_pilot_execution
+
+python -m adaptive_uav_sar.run_experiments export \
+  --output-dir results/phase6_pilot_execution
+```
+
+The export creates physical episode results, reconstructed analysis requests, execution statuses and compact history CSVs under `exports/`. Each analysis request retains its own experimental metadata and references its canonical physical episode. Shared physical outcomes are not independent repetitions. Existing export directories are not overwritten; use `--export-dir` for a new export destination.
+
+See [batch execution](docs/14-batch-execution.md) for compatibility checks, persistence, error recovery and parallel workers, and [batch results and audit](docs/15-batch-results-and-audit.md) for data schemas, benchmarking and verification.
+
 ## Implemented strategies
 
 | ID | Initial belief | Region selection | Updates |
@@ -112,6 +160,8 @@ Start with the [overview](docs/01-overview.md), then follow the [quickstart](doc
 | [11 - API reference](docs/11-api-reference.md) | Classes, functions and signatures |
 | [12 - Experiment preparation](docs/12-experiment-preparation.md) | Corruption maps, target selection and information metrics |
 | [13 - Experiment manifest](docs/13-experiment-manifest.md) | Matched targets, matrix, verified deduplication and exported plan |
+| [14 - Batch execution](docs/14-batch-execution.md) | Manifest validation, SQLite persistence, parallel workers and resume |
+| [15 - Batch results and audit](docs/15-batch-results-and-audit.md) | Analysis reconstruction, benchmark measurements and data integrity |
 
 [Documentation index](docs/README.md)
 
@@ -126,6 +176,7 @@ adaptive-uav-sar/
     SAR-research-gameplans/GamePlan2/
     adaptive_uav_sar/
         run_simulation.py
+        run_experiments.py
         scenario_preparation.py
         experiment_exports.py
         experiments/
@@ -148,11 +199,25 @@ The synthetic simulator runs independently of [SAREnv](https://github.com/namurp
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-At the end of Game Plan 2 Step 6.9, the full local suite passed **711 tests in 30.803 seconds** (zero failures or errors). The preparation layer and verified experiment manifest are complete. The pilot contains 45 distinct target coordinates across seven corruption maps and three sensor seeds. Deduplication reduces 22,380 analysis requests to 6,654 planned physical episodes (70.27% fewer executions). All 18 independent archive consistency checks passed.
+Game Plan 2 Step 6.10 is complete. The initial synthetic pilot has been executed and passed its final consistency audit. The full local regression suite passed **817 tests in 265.406 seconds**, with no failures or errors.
 
-The full pilot has not been executed. Batch execution, persistence, resumption, parallel workers and statistical analysis are still ahead. No trained RL/HRL policy or multi-UAV coordination is implemented. Test results and plan sizes are software and workload validation, not evidence of improved search performance.
+| Pilot milestone | Result |
+|---|---:|
+| Distinct target coordinates | 45 |
+| Corruption maps | 7 |
+| Sensor seeds per condition | 3 |
+| Original analysis requests | 22,380 |
+| Completed physical episodes | 6,654 |
+| Redundant executions eliminated | 15,726 (70.27%) |
+| Infrastructure execution errors | 0 |
+| Batch runtime (one worker) | 146.83 seconds |
+| Final data integrity audit | Passed |
 
-Research decisions: [experimental design](SAR-research-gameplans/GamePlan2/experimental_design.md), [implementation progress](SAR-research-gameplans/GamePlan2/implementation_progress.md), [simulation assumptions](SAR-research-gameplans/GamePlan2/simulation_assumptions.md).
+The audit verified the saved scientific records and exports, and confirmed exact scientific agreement with all nine earlier benchmark configurations covering 200 distinct physical episodes. The canonical physical workload recorded 6,492 detections and 162 budget-exhausted searches. This pooled detection rate is descriptive of the deduplicated workload, not a strategy comparison or an estimate of real-world SAR success.
+
+Manifest validation, transactional persistence, safe resumption, parallel execution, analysis reconstruction and auditing are implemented. Matched scientific comparisons and statistical analysis are the next research stage. No trained RL/HRL policy or multi-UAV coordination is implemented. The audit establishes consistency within its scope, not independent replay of every episode or real-world validity.
+
+Research decisions: [experimental design](SAR-research-gameplans/GamePlan2/experimental_design.md), [implementation progress](SAR-research-gameplans/GamePlan2/implementation_progress.md), [simulation assumptions](SAR-research-gameplans/GamePlan2/simulation_assumptions.md), [pilot audit report](SAR-research-gameplans/GamePlan2/pilot_audit_report.md).
 
 ## License
 

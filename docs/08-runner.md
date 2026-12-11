@@ -2,7 +2,7 @@
 
 [Documentation home](README.md)
 
-The runner compares independent strategy episodes with shared truth, target, corruption, masks, sensor parameters and initial sensor seed. A trial is one such comparison. Reusing a `PreparedScenario` avoids repeating map preparation. Step 6.9 adds deterministic content-based experiment and episode identities in a separate planning layer; the batch execution runner is not yet implemented.
+The runner compares independent strategy episodes with shared truth, target, corruption, masks, sensor parameters and initial sensor seed. A trial is one such comparison. Reusing a `PreparedScenario` avoids repeating map preparation. Step 6.9 adds deterministic content-based experiment and episode identities in a separate planning layer; the batch execution runner now consumes verified manifests through `run_experiments.py`. This page covers the single-trial interface; see [batch execution](14-batch-execution.md) for the study-wide workflow.
 
 ## Command-line reference
 
@@ -72,7 +72,7 @@ Omit `target_position` and supply `target_seed` to sample from truth instead. `T
 
 ## Python API: reuse scenario preparation
 
-This example prepares the maps once, then runs three sensor seeds with the same target. It is a small repeated-trial example, not the future batch execution framework.
+This example prepares the maps once, then runs three sensor seeds with the same target. It is a small repeated-trial example, not the manifest-driven batch execution framework.
 
 ```python
 from dataclasses import replace
@@ -135,6 +135,6 @@ Keep maps, masks, target, configuration, seeds and code version fixed. Matched s
 
 `resolve_episode_inputs(scenario, config, name, floor_epsilon)` returns the prior array, episode-specific configuration and a fresh concrete policy for the requested strategy. It is shared by `run_prepared_trial()` and the episode-identity planner. The floor remains part of initialization in `SimulationState`; the resolver does not apply it to the array. This is how the planner fingerprints the same inputs the real runner uses.
 
-The [manifest guide](13-experiment-manifest.md) explains how analysis requests are mapped to canonical physical episodes. Planning uses representative `run_prepared_trial()` calls to verify reuse, but does not execute the full pilot. The future batch runner should consume `episode_plan.csv` and retain `manifest.csv` for request-specific metadata and analysis joins. Do not interpret the example trials or plan counts as research findings.
+The [manifest guide](13-experiment-manifest.md) explains how analysis requests are mapped to canonical physical episodes. Planning uses representative `run_prepared_trial()` calls to verify reuse, but does not execute the full pilot. The batch runner consumes the validated canonical plan and retains `manifest.csv` for request-specific metadata and analysis joins. `EpisodeExecutor` calls `run_prepared_trial()` with one strategy, explicit target, canonical floor and sensor seed. Do not interpret the example trials or plan counts as research findings.
 
 [Results and CSV schemas](09-results.md) | [API reference](11-api-reference.md)

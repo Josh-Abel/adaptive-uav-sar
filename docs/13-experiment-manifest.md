@@ -4,7 +4,7 @@
 
 Imagine comparing two search strategies with exactly the same prior, target and sensor seed. Now repeat that comparison across several research questions, some of which ask for the same simulation. Running that simulation again would give no new information. Step 6.9 turns the questions into a complete experiment plan and checks which executions can safely be shared.
 
-The preparation layer in [page 12](12-experiment-preparation.md) creates the maps, classifies regions and selects targets. The manifest layer builds the requested comparisons from those inputs. It does not run the full pilot. Batch execution and result collection are the next step.
+The preparation layer in [page 12](12-experiment-preparation.md) creates the maps, classifies regions and selects targets. The manifest layer builds the requested comparisons from those inputs. It does not run the full pilot. The completed batch execution layer consumes the saved plan; see [batch execution](14-batch-execution.md).
 
 ## Generate the pilot plan
 
@@ -134,7 +134,7 @@ S5 can reuse S3, which can reuse S1 on C0. Each request nevertheless points dire
 
 ## 5. Read the exported manifest
 
-`manifest.py` exports the validated plan as six CSVs and three JSON files. Counts below refer to the current pilot. The plan is immutable input for future execution, not a completed-results database.
+`manifest.py` exports the validated plan as six CSVs and three JSON files. Counts below refer to the current pilot. The plan is immutable input for execution, not a completed-results database.
 
 | File | Records | What it contains |
 |---|---:|---|
@@ -168,13 +168,13 @@ The hashes are deterministic for the corresponding content. The same requests an
 
 `manifest.csv` holds requested `group`, `corruption_id`, `strategy`, `epsilon_id`, `epsilon`, `requested_label`, `selection_percentile`, `eligibility_labels`, `sensor_seed` and pre-floor diagnostics. Its `source_episode_id` joins to the physical plan. `reuse_rules` is a semicolon-separated explanation, not a chain to follow. `planned_reuse=True` means the request is not the canonical source request; it does not mean an existing simulation result is available. Empty fields represent missing values (for example, the percentile outside Group A). The text `unlabeled` is used for requested labels with no eligibility match. Actual zeros are retained.
 
-`episode_plan.csv` has one row per physical execution, with `corruption_id`, `row`, `col`, `strategy`, `epsilon_id`, `epsilon`, `sensor_seed`, `request_count` and fingerprints for initialized beliefs, weights, masks, policy, controls and sensor. It does not need scenario labels to execute the episode. Both tables have `status=planned`. Preserve them as the original experiment specification when designing future progress tracking.
+`episode_plan.csv` has one row per physical execution, with `corruption_id`, `row`, `col`, `strategy`, `epsilon_id`, `epsilon`, `sensor_seed`, `request_count` and fingerprints for initialized beliefs, weights, masks, policy, controls and sensor. It does not need scenario labels to execute the episode. Both tables have `status=planned`. Preserve them as the original experiment specification when tracking execution progress separately.
 
-### What will happen to the results?
+### How results are connected to the plan
 
-Step 6.10 will execute the canonical rows, persist physical results by `episode_id`, then associate results with the manifest using `source_episode_id`. For reporting, keep request-specific strategy and corruption fields separate from the canonical physical result's source metadata. An S1 result reused under C2 still belongs to the C2 research comparison, while its physical prior remains the correct reference map. Do not blindly copy the canonical trial's scenario diagnostics into every alias.
+Step 6.10 executes the canonical rows, persist physical results by `episode_id`, then associate results with the manifest using `source_episode_id`. For reporting, keep request-specific strategy and corruption fields separate from the canonical physical result's source metadata. An S1 result reused under C2 still belongs to the C2 research comparison, while its physical prior remains the correct reference map. Do not blindly copy the canonical trial's scenario diagnostics into every alias.
 
-The 22,380 joined rows will not be 22,380 independent observations. They share outcomes when they share a physical episode; target and seed matching also matters when comparing strategies. The statistical analysis must account for this dependence. No batch result aggregation is implemented yet.
+The 22,380 reconstructed rows are not 22,380 independent observations. They share outcomes when they share a physical episode; target and seed matching also matters when comparing strategies. The statistical analysis must account for this dependence. Batch reconstruction and export are implemented. Statistical aggregation remains a separate research task.
 
 ## 6. Python interface
 
@@ -196,7 +196,7 @@ export_manifest(matrix, plan, reports, Path('results/phase6_pilot_manifest_api')
 
 The planner validates that the reports match the matrix before accepting reuse. The exporter validates links, identity and rule accounting, then writes a new directory. If writing fails, it removes only the newly created output directory. `export_manifest()` expects a verified plan returned by `build_episode_plan()`; it does not rerun verification. The CLI builds a fresh verified plan before exporting. This export cleanup is not a batch execution or resumption mechanism.
 
-The configuration stores the synthetic generator name, corruption settings, prepared array fingerprints and numerical diagnostics, but not copies of the raw maps. A future consumer must regenerate the maps and verify their fingerprints and runtime compatibility, as well as checking the saved file digests. The current export code does not yet load or execute a saved manifest.
+The configuration stores the synthetic generator name, corruption settings, prepared array fingerprints and numerical diagnostics, but not copies of the raw maps. `manifest_loader.load_manifest()` regenerates the maps and verifies fingerprints, runtime compatibility, saved digests and the reconstructed plan against all nine archived files. It does not repeat the archived witness simulations. The batch runner then archives those exact input bytes and stores results separately.
 
 ## 7. Validated milestone and remaining work
 
@@ -206,10 +206,10 @@ The configuration stores the synthetic generator name, corruption settings, prep
 | Controlled (projected) | 223,800 | 111,090 | 66,540 |
 | Extended (projected) | 746,000 | 370,300 | 221,800 |
 
-The pilot plan requires 70.27% fewer executions than running every analysis request independently. This is a count reduction, not a measured runtime improvement. Runtime and result-storage estimates are null until actual pilot measurements exist. The controlled and extended counts are projections conditional on unchanged effective inputs and equivalence rules; their manifests have not been independently validated.
+The pilot plan requires 70.27% fewer executions than running every analysis request independently. This is a count reduction, not a measured runtime improvement. The immutable planning archive retains its original unmeasured runtime/storage fields. Actual pilot measurements are in the execution and audit reports. The controlled and extended counts are projections conditional on unchanged effective inputs and equivalence rules; their manifests have not been independently validated.
 
 Step 6.9 closed with 711 passing regression tests (30.803 seconds on the development machine) and 18 passing independent checks of the exported pilot archive, including all eight stored file checksums, request expansion and request-to-episode links. The audit did not regenerate all probability maps or rerun every physical episode. See the [implementation progress](../SAR-research-gameplans/GamePlan2/implementation_progress.md), [experimental design](../SAR-research-gameplans/GamePlan2/experimental_design.md) and [manifest audit](../SAR-research-gameplans/GamePlan2/manifest_audit_step6_9_6.txt).
 
-The pilot remains unexecuted. The next step is to build a batch consumer with compatibility validation, durable result persistence, progress tracking, failure handling, safe resumption and parallel execution. Pilot performance, runtime, storage and statistical conclusions are still unknown.
+Step 6.10 completed all 6,654 physical episodes and reconstructed all 22,380 requests. The final audit passed, as did 817 regression tests. The single-worker batch took 146.826 seconds; total recorded artifacts occupied 141,530,426 bytes. The planned controlled and extended experiments have not been executed. Matched scientific comparisons remain pending. Read [batch execution](14-batch-execution.md) and [batch results and audit](15-batch-results-and-audit.md).
 
 [API reference](11-api-reference.md) | [Testing and development](10-development.md)

@@ -1172,7 +1172,7 @@ Classify completed episodes, with abnormal termination taking precedence.
 def summary(self) -> dict
 ```
 
-Flat scalar metrics suitable for a future CSV or experiment table.
+Flat scalar metrics used by single-trial and batch result exports.
 
 
 ## `adaptive_uav_sar/simulation/simulator.py`
@@ -1486,4 +1486,291 @@ export_manifest(matrix: ExperimentMatrix, plan: EpisodePlan,
                 reports: Iterable[PreparationReport], output_dir: Path) -> Path
 ```
 
-The workload includes counts, per-rule savings and projected schedules; runtime and storage estimates remain null until measured. The exporter validates the supplied verified plan and writes nine files to a new directory, returning that path. It does not execute simulations. The CLI `python -m adaptive_uav_sar.experiments.manifest --seed-schedule pilot --output-dir PATH` builds the reports, matrix and verified plan before export. It also accepts `--log-belief-entropy`. A saved-manifest loader and batch executor are planned for Step 6.10.
+The workload includes counts, per-rule savings and projected schedules; runtime and storage fields in the immutable planning archive remain null; measured values are recorded separately. The exporter validates the supplied verified plan and writes nine files to a new directory, returning that path. It does not execute simulations. The CLI `python -m adaptive_uav_sar.experiments.manifest --seed-schedule pilot --output-dir PATH` builds the reports, matrix and verified plan before export. It also accepts `--log-belief-entropy`. The saved-manifest loader and batch executor are implemented below.
+
+## Manifest consumption and batch execution (Step 6.10)
+
+The modules below live in `adaptive_uav_sar/experiments/`. See [batch execution](14-batch-execution.md) for the CLI and recovery workflow, and [batch results and audit](15-batch-results-and-audit.md) for data ownership and audit interpretation. Signatures are taken from the implemented source; private helpers are omitted. The historical names `run_serial` and `resume_serial` also accept multiple workers.
+
+### `experiments/manifest_loader.py`
+
+Read and validate an existing Phase 6 plan without executing search missions.
+
+**`ValidatedManifest`**
+
+Validated typed plan, prepared scenarios and exact original file bytes.
+
+```python
+matrix: ExperimentMatrix
+plan: EpisodePlan
+scenarios: Mapping[str, PreparedScenario]
+artifacts: Mapping[str, bytes]
+manifest_digest: str
+```
+
+
+```python
+def read_artifacts(directory: Path) -> tuple[dict[str, bytes], dict]
+```
+
+Capture required files and verify their recorded digests, without simulation imports.
+
+```python
+def load_manifest(directory: Path) -> ValidatedManifest
+```
+
+Validate all nine v1 artifacts against current code and exact runtime.
+
+
+### `experiments/episode_executor.py`
+
+Execute one validated canonical episode and return compact, portable records.
+
+**`EpisodePayload`**
+
+Canonical execution data only; timings are not scientific outcomes.
+
+```python
+experiment_id: str
+manifest_digest: str
+episode: PhysicalEpisode
+summary: tuple[tuple[str, Scalar], ...]
+belief_checkpoints: tuple[BeliefCheckpoint, ...]
+region_history: tuple[RegionVisit, ...]
+simulation_seconds: float
+extraction_seconds: float
+def summary_dict(self) -> dict[str, Scalar]
+```
+
+- `summary_dict`: Return an independent dictionary for persistence or inspection.
+
+**`EpisodeExecutor`**
+
+Index an already validated plan once; execute only its canonical IDs.
+
+```python
+def __init__(self, validated: ValidatedManifest) -> None
+def execute(self, episode_id: str) -> EpisodePayload
+```
+
+- `execute`: Run exactly one canonical episode; unexpected exceptions propagate.
+
+
+### `experiments/coordinator_lock.py`
+
+Process-level exclusive coordinator lock for a local POSIX execution directory.
+
+```python
+def coordinator_lock(directory: Path) -> Iterator[None]
+```
+
+Hold a nonblocking OS advisory lock until the coordinator exits.
+
+
+### `experiments/result_store.py`
+
+Transactional SQLite storage for canonical results, with no simulation execution.
+
+**`ResultStore`**
+
+One coordinator-owned connection, bound to a manifest and explicit scope.
+
+```python
+def __init__(self, path: Path, validated: ValidatedManifest, episode_ids: tuple[str, ...], *, create: bool=False) -> None
+def close(self) -> None
+def statuses(self) -> dict[str, str]
+def begin_episode(self, episode_id: str, *, retry_errors: bool=False) -> int
+def recover_running(self) -> tuple[str, ...]
+def committed_timings(self) -> tuple[float, float]
+def audit_completed(self) -> None
+def commit_episode(self, payload: EpisodePayload, attempt: int) -> float
+def record_error(self, episode_id: str, attempt: int, message: str) -> None
+def read_result(self, episode_id: str) -> dict
+```
+
+- `close`: Release the coordinator connection.
+- `statuses`: Return execution statuses, independent of search outcomes.
+- `begin_episode`: Claim pending/interrupted work, or explicitly retry an error.
+- `recover_running`: Close orphaned attempts after the coordinator obtains the OS lock.
+- `committed_timings`: Cumulative simulation/extraction seconds from committed rows only.
+- `audit_completed`: Check readable, ordered histories and key controls of every result.
+- `commit_episode`: Commit all scientific records and completion together; return wall time.
+- `record_error`: Persist infrastructure failure separately; never create a search result.
+- `read_result`: Read a completed result with ordered compact histories, without replay.
+
+
+### `experiments/parallel_execution.py`
+
+Spawn independent episode workers; never open SQLite from a worker.
+
+**`WorkerOutcome`**
+
+Portable result or an ordinary episode exception, not a pool failure.
+
+```python
+payload: EpisodePayload | None
+error: str | None = None
+traceback: str | None = None
+```
+
+
+```python
+def validate_workers(workers: int) -> None
+```
+
+Require a positive integer, excluding Boolean values.
+
+```python
+def initialize_worker(inputs: Path, experiment_id: str, manifest_digest: str, compatibility_id: str) -> None
+```
+
+Validate archived inputs once per spawned process, not once per episode.
+
+```python
+def execute_worker(episode_id: str) -> WorkerOutcome
+```
+
+Run one episode using a process-local executor and compact return data.
+
+```python
+def parallel_results(inputs: Path, validated: ValidatedManifest, episode_ids: tuple[str, ...], workers: int, begin: Callable[[str], int]) -> Iterator[tuple[str, int, WorkerOutcome]]
+```
+
+Yield completed work with at most one outstanding task per worker.
+
+
+### `experiments/batch_runner.py`
+
+Run or resume an explicit validation subset or full pilot using one coordinator.
+
+```python
+def select_scope(validated: ValidatedManifest, *, limit: int | None=None, episode_ids: tuple[str, ...] | None=None, all_episodes: bool=False) -> tuple[str, ...]
+```
+
+Require one explicit scope; only the pilot schedule permits all episodes.
+
+```python
+def execution_purpose(validated: ValidatedManifest, scope: tuple[str, ...]) -> str
+```
+
+Classify an already validated scope without trusting derived summaries.
+
+```python
+def run_serial(validated: ValidatedManifest, output_dir: Path, *, limit: int | None=None, episode_ids: tuple[str, ...] | None=None, all_episodes: bool=False, continue_on_error: bool=False, progress: Callable[[str], None] | None=None, workers: int=1) -> dict
+```
+
+Create a fresh explicit validation subset or full pilot; never import prior results.
+
+```python
+def resume_serial(output_dir: Path, *, retry_errors: bool=False, continue_on_error: bool=False, progress: Callable[[str], None] | None=None, workers: int=1) -> dict
+```
+
+Reopen the original scope, audit committed results, and recover unfinished work.
+
+```python
+def execution_status(output_dir: Path) -> dict
+```
+
+Audit an idle execution directory and report durable status without recovery.
+
+
+### `experiments/analysis_reconstruction.py`
+
+Reconstruct requested conditions from audited canonical results without replay.
+
+```python
+def archive_rows(data: bytes) -> tuple[tuple[str, ...], list[dict[str, str]]]
+```
+
+Read the already validated canonical CSV without losing label strings.
+
+```python
+def reconstruct(requests: list[dict[str, str]], episodes: list[dict[str, str]], statuses: Mapping[str, str], summaries: Mapping[str, dict], prepared_maps: Mapping[str, dict]) -> list[dict]
+```
+
+Restore only selected requests, including explicit missing-result states.
+
+
+### `experiments/batch_exports.py`
+
+Export an idle audited execution directory as deterministic analysis CSVs.
+
+```python
+def export_batch(output_dir: Path, *, export_dir: Path | None=None) -> dict
+```
+
+Export selected scope without executing, recovering or changing results.
+
+
+### `experiments/benchmark.py`
+
+Benchmark proper validation subsets without changing the scientific protocol.
+
+```python
+def stratum(row: dict[str, str]) -> tuple[str, str, str]
+```
+
+Group physical episodes by canonical policy, map and floor.
+
+```python
+def select_benchmark_scope(episodes: list[dict[str, str]], size: int, seed: int=6209) -> tuple[str, ...]
+```
+
+Select deterministic nested subsets, covering marginal factors first.
+
+```python
+def scientific_digest(path: Path) -> str
+```
+
+Hash deterministic scientific records, excluding timings and attempts.
+
+```python
+def inspect_run(directory: Path, scope: tuple[str, ...], episodes: list[dict[str, str]]) -> dict
+```
+
+Check completion, collect timings and estimate population-weighted work.
+
+```python
+def benchmark(manifest: Path, output: Path, sizes: tuple[int, ...], workers: tuple[int, ...]) -> dict
+```
+
+Run fresh matched subsets and export/audit them without pilot execution.
+
+
+### `experiments/pilot_audit.py`
+
+Audit the completed synthetic pilot without replaying or replacing results.
+
+```python
+def digest_file(path: Path) -> str
+```
+
+Hash a file incrementally without loading the entire artifact.
+
+```python
+def check_metrics(row: Mapping) -> None
+```
+
+Check conservative physical invariants and ordered checkpoint counters.
+
+```python
+def subset_digest(db: sqlite3.Connection, ids: set[str] | None=None) -> str
+```
+
+Match the benchmark digest format, optionally selecting a known scope.
+
+```python
+def check_benchmark(db: sqlite3.Connection, report: dict, experiment_id: str, manifest_digest: str, scope: set[str]) -> dict
+```
+
+Verify exact scientific equality with the earlier independent runs.
+
+```python
+def audit_pilot(directory: Path, benchmark_report: Path | None=None) -> dict
+```
+
+Check immutable inputs, durable results and every exported CSV under lock.
+
+### `adaptive_uav_sar/run_experiments.py`
+
+`main(argv: list[str] | None = None) -> int` implements validate, run, resume, status and export. Use the CLI examples on [page 14](14-batch-execution.md).

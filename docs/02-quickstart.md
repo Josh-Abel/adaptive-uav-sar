@@ -65,11 +65,26 @@ python -m adaptive_uav_sar.experiments.manifest \
   --output-dir results/phase6_pilot_manifest
 ```
 
-The first command exports map and target diagnostics (use `--no-plots` to omit the PNGs). The second independently prepares the required maps, verifies approved equivalences and writes the nine-file plan. You do not need to run the first command to generate the manifest. Use fresh output directories. Expected pilot counts: 22,380 analysis requests, 11,109 unique named conditions, 6,654 physical episodes and 28 validation-only simulations. The full pilot is not executed.
+The first command exports map and target diagnostics (use `--no-plots` to omit the PNGs). The second independently prepares the required maps, verifies approved equivalences and writes the nine-file plan. You do not need to run the first command to generate the manifest. Use fresh output directories. Expected pilot counts: 22,380 analysis requests, 11,109 unique named conditions, 6,654 physical episodes and 28 validation-only simulations. This planning command does not execute the full pilot.
 
 Read [experiment preparation](12-experiment-preparation.md) to understand the maps and selected targets, then [experiment manifest](13-experiment-manifest.md) to understand the plan and result reuse.
 
-## 6. Run component demonstrations
+## 6. Run a small batch
+
+If the original pilot manifest already exists, reuse it rather than regenerating it.
+
+```bash
+python -m adaptive_uav_sar.run_experiments validate --manifest-dir results/phase6_pilot_manifest
+python -m adaptive_uav_sar.run_experiments run \
+  --manifest-dir results/phase6_pilot_manifest \
+  --output-dir results/quickstart_batch --limit 21 --workers 1
+python -m adaptive_uav_sar.run_experiments status --output-dir results/quickstart_batch
+python -m adaptive_uav_sar.run_experiments export --output-dir results/quickstart_batch
+```
+
+The example executes 21 canonical episodes, not 21 analysis requests. `--limit` selects a deterministic proper subset. Exports are under `exports/`. If interrupted, use `resume --output-dir results/quickstart_batch --workers 1` with the same module. See [batch execution](14-batch-execution.md) for recovery and the explicit full-pilot command. The existing audited pilot should not be rerun for this tutorial.
+
+## 7. Run component demonstrations
 
 These commands execute module-level examples, not the complete trial runner unless stated otherwise.
 
@@ -91,13 +106,13 @@ python -m adaptive_uav_sar.simulation.results
 
 Use `python -m` so relative imports work. Some standalone exploratory scripts require external datasets or open plots; they are not needed for the synthetic runner.
 
-## 7. Run the tests
+## 8. Run the tests
 
 ```bash
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-The verified Step 6.9 baseline is 711 passing tests (30.803 seconds on the development machine). See [development](10-development.md).
+The verified Step 6.10.11 baseline is 817 passing tests (265.406 seconds on the development machine). See [development](10-development.md).
 
 ## Troubleshooting
 
@@ -106,7 +121,9 @@ The verified Step 6.9 baseline is 711 passing tests (30.803 seconds on the devel
 | Python version error | Create the environment with Python 3.10+ |
 | Relative import error | Use `python -m` from the repository root |
 | Missing module | Activate the environment and install the package |
-| Output directory already exists | Pick a new directory |
+| Output directory already exists | Pick a new directory for a fresh run; use resume for an existing batch |
+| Batch compatibility mismatch | Restore the recorded software environment and simulator source; do not bypass checks |
+| Batch coordinator busy | Allow the active process to finish before status, resume or export |
 | No history files | Add `--export-histories` and `--output-dir` |
 | Empty belief CSV | Compact checkpoints may be disabled |
 | No posterior evolution plot | Enable sweep or interval full snapshots |

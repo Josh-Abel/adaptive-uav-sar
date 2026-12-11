@@ -1,6 +1,6 @@
 # Documentation
 
-Game Plan 2, Step 6.9 complete | Researcher and developer guide
+Game Plan 2, Step 6.10 complete | Researcher and developer guide
 
 New to the project? Read [01 - Overview](01-overview.md) first. It explains the research problem without assuming familiarity with the code. Then run the first example in [02 - Quickstart](02-quickstart.md). You do not need to read every page before running a simulation.
 
@@ -19,11 +19,13 @@ New to the project? Read [01 - Overview](01-overview.md) first. It explains the 
 | Find a particular API | [11 - API reference](11-api-reference.md) |
 | Prepare the controlled synthetic experiments | [12 - Experiment preparation](12-experiment-preparation.md) |
 | Plan the complete pilot without redundant executions | [13 - Experiment manifest](13-experiment-manifest.md) |
+| Execute, inspect or resume a batch | [14 - Batch execution](14-batch-execution.md) |
+| Read reconstructed results, benchmark and audit | [15 - Batch results and audit](15-batch-results-and-audit.md) |
 
 All examples assume the repository root and an activated Python environment unless stated otherwise. The current software supports one UAV and seven experimental conditions, reusable scenario preparation, compact and full belief logging, recovery metrics and trial exports.
 
-Pages 01-11 describe the simulator, single-trial runner and public APIs. Page 12 explains the preparation layer, and page 13 follows the research inputs through the matched-target registry, experiment matrix, verified deduplication and exported manifest. Read those two pages together before working on batch execution.
+Pages 01-11 describe the simulator, single-trial runner and public APIs. Page 12 explains the preparation layer, and page 13 follows the research inputs through the matched-target registry, experiment matrix, verified deduplication and exported manifest. Read those two pages together, then follow pages 14-15 for execution, exports and validation.
 
-The current local regression baseline is 711 passing tests, and the exported pilot plan passed 18 independent consistency checks. It contains 22,380 analysis requests and 6,654 physical episodes. The pilot is still unexecuted. The research protocol, implementation progress and final audit remain under [Game Plan 2](../SAR-research-gameplans/GamePlan2/).
+The current local regression baseline is 817 passing tests. The full pilot completed and passed its final audit: 6,654 physical episodes, 22,380 reconstructed requests, zero infrastructure errors. Scientific comparisons between strategies remain to be analyzed. The research protocol, implementation progress and final audit remain under [Game Plan 2](../SAR-research-gameplans/GamePlan2/).
 
 [Repository README](../README.md)

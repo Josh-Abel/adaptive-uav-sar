@@ -113,7 +113,7 @@ flowchart TD
     D --> H
     I -->|Resolve actual inputs and verify witnesses| S[run_simulation]
     H --> F[Nine-file experiment plan]
-    F -. future Step 6.10 .-> B[Batch execution]
+    F --> B[Batch execution]
 ```
 
 Arrows in this diagram show information flow, not Python import direction. The manifest CLI orchestrates the stages; the exporter receives a verified plan.
@@ -131,7 +131,7 @@ Arrows in this diagram show information flow, not Python import direction. The m
 
 The trial runner and identity planner both use `resolve_episode_inputs()` to select the actual prior, strategy implementation and floor setting. The planner constructs initialized state for fingerprints, and uses the existing trial runner for representative verification. It does not implement another search loop. All analysis requests survive even when several share one physical episode.
 
-See [experiment preparation](12-experiment-preparation.md) and [experiment manifest](13-experiment-manifest.md) for the research-specific workflow. Batch consumption and execution are not yet implemented.
+See [experiment preparation](12-experiment-preparation.md) and [experiment manifest](13-experiment-manifest.md) for the research-specific workflow. The batch consumer is now implemented; see [batch execution](14-batch-execution.md).
 
 ## Structural UML
 
@@ -366,3 +366,49 @@ The policy receives `StrategyView`, containing pose, regional geometry and masse
 ## Where to go next
 
 [Simulation lifecycle](04-simulation.md) explains movement and state. [Runner](08-runner.md) shows how to reuse scenarios. [Results](09-results.md) explains the recorded data.
+
+## Batch execution architecture
+
+The batch layer orchestrates existing single-episode execution. It never implements a second simulator.
+
+```mermaid
+flowchart TD
+    CLI[run_experiments] --> ML[manifest_loader]
+    ML --> VM[ValidatedManifest]
+    VM --> BR[batch_runner]
+    BR --> LOCK[coordinator_lock]
+    BR --> EE[episode_executor]
+    BR --> PE[parallel_execution]
+    PE --> EE
+    EE --> RT[run_prepared_trial]
+    RT --> SIM[Simulator]
+    SIM --> PAY[EpisodePayload via executor]
+    PAY --> BR
+    BR --> DB[(ResultStore SQLite)]
+    VM --> EX[batch_exports]
+    DB --> EX
+    EX --> AR[analysis_reconstruction]
+    AR --> CSV[Analysis CSVs]
+    DB --> AU[pilot_audit]
+    VM --> AU
+    CSV --> AU
+    BEN[benchmark] --> CLI
+    BEN --> AU
+```
+
+| Module | Responsibility |
+|---|---|
+| `manifest_loader.py` | Validate checksums, compatibility, regenerated inputs and plan; capture archived bytes |
+| `episode_executor.py` | Execute a canonical episode and extract its compact immutable payload |
+| `batch_runner.py` | Scope, directory setup, progress, attempts, resume and single-writer coordination |
+| `coordinator_lock.py` | Exclusive POSIX advisory lock on an execution directory |
+| `parallel_execution.py` | Spawn independent workers; bound outstanding tasks; transport results or errors |
+| `result_store.py` | SQLite schema, atomic persistence and consistency checks |
+| `analysis_reconstruction.py` | Restore requested metadata and share verified physical outcomes |
+| `batch_exports.py` | Export scalar results, status and unique histories without running searches |
+| `benchmark.py` | Matched validation subsets and resource/reproducibility measurements |
+| `pilot_audit.py` | Verify completed pilot integrity and benchmark agreement without replay |
+
+One coordinator owns SQLite and logging. Each worker initializes its own validated prepared scenarios; each episode creates fresh simulation state and sensor RNG. The coordinator records a running attempt before dispatch and commits summary, histories and completion together. On interruption, uncommitted running attempts can be recovered at the next resume. No worker writes directly to the database.
+
+See [batch results and audit](15-batch-results-and-audit.md) for the result relationships and audit boundary.

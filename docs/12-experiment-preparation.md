@@ -75,7 +75,7 @@ The local Step 6.8.3 run found 21 available pairs of 42 and selected 63 occurren
 
 Step 6.8.5 completed with 627 passing regression tests and real preparation exports. Step 6.9 then deduplicated the 63 original selection occurrences by coordinate, yielding 45 physical targets. Matching them against every map gives 315 map-target pairs; actual eligibility is recomputed under each map. The preparation report still preserves the original occurrences and hypothetical floor diagnostics.
 
-The [experiment manifest guide](13-experiment-manifest.md) follows these reports through the shared strategy/epsilon configuration, full request matrix and verified physical plan. The current pilot has 22,380 analysis requests and 6,654 physical episodes; 711 regression tests and 18 independent manifest archive checks passed by the end of Step 6.9. No pilot performance outcomes are available yet.
+The [experiment manifest guide](13-experiment-manifest.md) follows these reports through the shared strategy/epsilon configuration, full request matrix and verified physical plan. The current pilot has 22,380 analysis requests and 6,654 physical episodes; 711 regression tests and 18 independent manifest archive checks passed by the end of Step 6.9. The subsequent pilot execution and audit are complete; see [batch results and audit](15-batch-results-and-audit.md). Preparation diagnostics remain pre-search measurements.
 
 ```bash
 MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_experiment_preparation.py' -v

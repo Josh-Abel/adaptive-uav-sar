@@ -66,4 +66,4 @@ The [architecture guide](03-architecture.md) connects these pieces. The `experim
 
 At Step 6.9, 45 distinct physical targets are matched against all seven maps. The plan preserves 22,380 analysis requests while requiring 6,654 physical executions. A request is a research condition; an episode is a simulation. Reused outcomes are shared observations, not new independent repetitions.
 
-The pilot is still ahead, so there are no search-performance findings yet. The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs.
+The full pilot has completed and passed its final audit. Batch execution, safe resumption, parallel workers and deterministic analysis exports are implemented. The aggregate physical detection rate is 6,492 / 6,654 (97.57%); this is a descriptive workload statistic, not a matched strategy comparison. Read [batch execution](14-batch-execution.md) and [batch results and audit](15-batch-results-and-audit.md). The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs.
