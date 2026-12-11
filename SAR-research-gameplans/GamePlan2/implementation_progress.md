@@ -785,3 +785,33 @@ The smoke trial is for export verification, not a research experiment. Verify th
 User-provided `regression_step6_7_5.txt` confirms 547 passing tests in 7.074 seconds, zero failures/errors, including all 22 new export tests (10 serialization and 12 simulator/runner integration). Expected argparse rejection messages and Matplotlib warnings did not cause failures. Baseline progression: 411 (6.6), 430 (6.7.1), 455 (6.7.2), 483 (6.7.3), 525 (6.7.4), 547 (6.7.5). Real small CLI exports are exercised by the suite; the separate manual seven-strategy smoke-trial artifacts were not supplied. No research pilot results claimed.
 
 Step 6.7 is closed. Use the current GitHub repository `https://github.com/Josh-Abel/adaptive-uav-sar` (main) as authoritative source; verify the current commit and required files before changing code. The assistant reads only, and the user installs, tests, commits and pushes changes. Start Step 6.8 by reviewing approved corruption configurations, target predicates and map-information metrics in `experimental_design.md` Sections 2, 3 and 6.2. Propose a concrete implementation plan and remaining decisions before coding, particularly deterministic percentile selection and tie/region-preference behavior, overlapping labels, missing scenarios, and undefined ratios/correlation. Keep generic runner explicit-target eligibility unchanged; experimental restrictions belong in the selector. Reuse PreparedScenario, existing map normalization, partition and corruption functions; metrics are pre-floor unless expressly labeled post-floor. Do not implement global identifiers, manifest/deduplication or batch runner before their designated steps. Use standard-library unittest with descriptive comments and run the full 547-test baseline plus new tests. Update documentation to reflect the verified milestone.
+
+
+## Step 6.8 - Decisions approved; Step 6.8.1 implementation (2026-12-11)
+
+All 12 proposed Step 6.8 conventions approved by the user. See the appended section of `experimental_design.md` for the precise classification, percentile, tie, regional diversity, shortfall, overlapping-label, map metric and floor-diagnostic rules. The user also requested a simple explanation of regional classification: it is used to select representative target locations under different map-guidance conditions, not to change the probability-driven search policies.
+
+### Files delivered
+
+- `adaptive_uav_sar/experiments/__init__.py`: new research-only package.
+- `adaptive_uav_sar/experiments/corruption_configs.py`: immutable `CorruptionConfig`, fixed tuple `PHASE6_CORRUPTIONS`, `phase6_simulation_config()`, and `prepare_corruption_scenarios() -> dict[str, PreparedScenario]`.
+- `unittests/test_corruption_configs.py`: 14 new tests (4 protocol/configuration checks and 10 real-map tests). Includes exact C0 identity, shared reference, masks, normalized finite maps, actual displacement metadata, confidence support, weighting support loss, existing TV metadata, immutable arrays/metadata, deterministic generation and one preparation call per map.
+- `SAR-research-gameplans/GamePlan2/experimental_design.md` and `implementation_progress.md`: append approved conventions and this checkpoint.
+
+The fixed experiment helper generates the existing 100x100 Gaussian mixture once and delegates seven times to `prepare_scenario()` with the approved C0-C6 settings. Each return value is an existing immutable scenario. C0 uses zero-alpha wrap, confidence uses `mode=None` with no support expansion, and weighting uses m=5/k=2. IDs are dictionary keys and configuration fields; original metadata is unchanged. Common simulator configuration uses (50,50), 5 regions per axis, budget 20,000, floor off, no obstacles, transit sensing and updates enabled. The initial sensor seed 1000 is only a replaceable config default, not used during map generation. Logging defaults remain unchanged. No simulator/runner edits, no target or sensor execution, no manifest or deduplication, no new dependencies.
+
+### Source verification and validation
+
+Read the main-branch source through GitHub. Relevant source blobs matched the reviewed versions: `scenario_preparation.py` c85d460c031cf8072b3bcb141f607319a5b30023; `simulation/config.py` c90c1008db23b0e6ad89f4d713cf1506eddfbc4a; `simulation/probability_support.py` 1215b09db21791f63ad81a11aea4940a5b097abd; `heatmap_corruption/spatial_displacement.py` 24aa74e2acad40940a7c4e6e3f20c183ffa073c7; `incorrect_confidence.py` 3752373753917c37661d0a35c0bcf76e192642b2; `incorrect_relative_weighting.py` 3c689f71eb92fa972fb415418c06af7b6ff88678. The two attached research docs matched GitHub blobs a6962850f11a537253f4661eba296f82951d3d84 and 700b073f087bce4ce1213edfa3f7bceb86cd500a, respectively, before appending. No writes to GitHub.
+
+All three Python files compiled. Four protocol/configuration tests passed in a temporary package using a hash-matched actual `SimulationConfig` (0.004 seconds). Full new-module discovery in the same partial package reran those four tests successfully, then failed at `TestPreparedCorruptions.setUpClass` because `adaptive_uav_sar.heatmap_corruption` was not present. Cloning the repository failed with DNS resolution error; no stubs were used. Ten map tests remain unexecuted, not failed assertions. Full 547-test baseline not rerun here. Expected local total: 561 if all 14 new tests pass. See supplied `test_results.txt` for actual output. No numerical map diagnostics or research pilot results claimed.
+
+Run locally from repository root:
+
+```bash
+source .venv/bin/activate
+python -m unittest discover -s unittests -p 'test_corruption_configs.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_1.txt
+```
+
+Next: confirm local regression, then 6.8.2 regional analysis. Remaining implementation: 6.8.3 deterministic target selection, 6.8.4 map information and floor diagnostics, 6.8.5 integration and final documentation. Context remains adequate for the current step; exact live context utilization is unavailable. Do not claim the Step 6.8.1 maps have been verified until the local real-map tests pass.

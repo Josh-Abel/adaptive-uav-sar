@@ -374,3 +374,52 @@ Step 6.7.4 full local regression passed: 525 tests in 7.638 seconds, zero failur
 ### Step 6.7.5 local validation closure (2026-12-11)
 
 User-provided `regression_step6_7_5.txt` reports 547 tests in 7.074 seconds, OK, with zero failures or errors. All 22 new export tests passed, including 12 real simulator/runner integration tests. The CLI errors printed during argument-validation tests are expected; Matplotlib pending deprecation warnings are non-blocking. The regression includes real small CLI exports, but separate manual seven-strategy smoke-trial files were not supplied. No pilot experiment results are claimed. Steps 6.6 and 6.7 are closed for workflow progression. Next: Step 6.8, deterministic target selection and map metrics, implementing the approved Sections 2, 3 and 6.2 above. Specify unresolved percentile, tie, region-preference and null-handling details before coding; do not alter approved scenario predicates. Defer global episode identifiers, manifest and deduplication to 6.9 and batch execution to 6.10.
+
+
+## Step 6.8 - Approved implementation conventions (2026-12-11)
+
+All twelve implementation decisions were approved before writing Step 6.8.1:
+
+1. Use a frozen `CorruptionConfig` with ID, family, alpha, mode, seed and relevant family settings. Implement C0 through existing wrap displacement at alpha=0 and require exact reference equality.
+2. Sum all cells in each region, including inaccessible probability. Only classify regions containing a reachable cell; do not discard or renormalize inaccessible mass.
+3. Independently classify the positive-mass accessible regions of p and q. The top and bottom `ceil(0.2 * N_positive)` are high and low, respectively, with the remaining positive regions medium. Keep classes disjoint: if only one positive region exists, it is high; with two, one is high and one low. Zero-mass regions are separate.
+4. Sort classification ties by ascending region ID after descending mass. Diagnostic probability ranks retain minimum competition rank (one plus the number of strictly greater masses), independent of classification or policy tie-breaking.
+5. Compute the 10th, 50th and 90th percentiles using NumPy's linear percentile method over Euclidean distances of all eligible cells in each map-scenario pair. Every eligible cell contributes equally, without probability weighting.
+6. Process percentiles in increasing order. Prefer unused regions when available, then minimize absolute distance from the desired percentile, then break ties by row and column. Never select the same cell twice for one map-scenario pair. Record actual distance and deviation from the requested percentile distance. Reuse regions when necessary.
+7. With no candidates, record an unavailable scenario; with one candidate, assign the middle stratum; with two, assign the nearer to near and farther to far (row/column order for equal distances). Record candidate counts and shortfalls; never relax predicates.
+8. Distinguish all applicable eligibility labels from the subset of scenarios for which a target was actually selected. Keep both forms of metadata; physical episode deduplication belongs to 6.9.
+9. Compute the approved map information metrics on normalized, pre-floor maps. Use base-2 logs, reuse the entropy helper and retain actual corruption metadata.
+10. Compute standard Spearman correlation using average tied ranks across the full regional partition, including zero-mass and inaccessible regions. Return null when either vector is constant. A ratio with zero reference denominator is null; a zero numerator with a positive denominator gives zero. Use exact support comparisons, without adding a numerical cutoff.
+11. Calculate pre/post-floor target probabilities, regional masses/ranks, support counts and allocated mass through the existing `apply_probability_floor()` on separate analysis arrays. Do not alter prepared maps or change the simulator's one-time floor application.
+12. Expose target diagnostics and eligibility labels for any eligible coordinate under any prepared map, including eligible targets that match no scenario. Leave matched-corruption expansion, unlabeled-target epsilon policy and global IDs for 6.9.
+
+Regional classification is a research-only way to distinguish important, ordinary and unlikely regions in each map, so we can deliberately select targets under different guidance conditions. It does not replace the numerical probability masses used by search policies. Classification and target selection are not based on search outcomes.
+
+### Implementation order
+
+| Substep | Work | Status |
+|---|---|---|
+| 6.8.1 | Fixed corruption configurations and reusable map preparation | Authored; local full validation pending |
+| 6.8.2 | Regional analysis | Pending |
+| 6.8.3 | Deterministic target selection | Pending |
+| 6.8.4 | Map information metrics and support diagnostics | Pending |
+| 6.8.5 | Integration, diagnostic heatmaps and regression | Pending |
+
+### Step 6.8.1 implementation
+
+New package `adaptive_uav_sar/experiments/`, with `__init__.py` and `corruption_configs.py`. The immutable tuple `PHASE6_CORRUPTIONS` contains the seven approved `CorruptionConfig` records. C0 is the conceptual identity control, represented at the preparation API by `spatial_displacement`, `wrap`, alpha=0; C3/C4 pass `mode=None` (the existing confidence API has no selectable mode). Confidence retains the common seed in metadata, but does not use random sampling. C5/C6 specify m=5 and k=2. No changes to existing corruption mathematics.
+
+`phase6_simulation_config()` returns the explicit common simulation settings (100x100 map generated separately, start (50,50), five regions per axis, budget 20,000, transit sensing and adaptive transit updates enabled, obstacle policy disabled, probability floor zero). The config seed is 1000, the first approved pilot sensor seed, replaceable per later episode; it has no effect on preparation. Existing logging defaults are retained pending batch execution settings. Sensor construction and repetitions belong to later execution steps.
+
+`prepare_corruption_scenarios()` generates the existing Gaussian mixture once, then calls `prepare_scenario()` once per approved corruption. It returns a fresh dictionary keyed by C0-C6 in protocol order; values are existing immutable `PreparedScenario` objects. Check exact C0 equality and shared reference equality across all configurations. Reuse existing normalization, masks, reachability and original corruption diagnostics. The ID is retained as the dictionary key, and requested parameters remain in `PHASE6_CORRUPTIONS`. No floor, target, policy, mission, manifest, cache, export or global identifier is added. The function is fixed to the approved synthetic protocol; generic map preparation remains available through the existing API. Each prepared scenario owns its arrays as before; no array-sharing refactor is introduced. Technical docs can be updated together after 6.8.5.
+
+Validation: three Python files compile. Four configuration tests passed using a temporary package with the actual `SimulationConfig` source (GitHub blob `c90c1008db23b0e6ad89f4d713cf1506eddfbc4a`). The ten real-map tests could not run: GitHub cloning into the execution container failed due to DNS, and the full new-test discovery attempt stopped at the map test class setup with missing `adaptive_uav_sar.heatmap_corruption`. This is an environment dependency error, not an observed map-test assertion failure. No actual C0-C6 maps or pilot results have been verified in this environment. The full 547-test regression was not rerun. Expected local total is 561 tests (547 + 14), pending validation. No remote writes.
+
+Run from the repository root in the existing Python >=3.10 environment:
+
+```bash
+python -m unittest discover -s unittests -p 'test_corruption_configs.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_1.txt
+```
+
+Proceed to 6.8.2 after local validation. All later Step 6.8 rules are approved but not yet implemented.
