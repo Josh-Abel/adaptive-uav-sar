@@ -232,7 +232,14 @@ class TestCheckpointIntegration(unittest.TestCase):
                     for name in ('movements', 'observations', 'regions_started', 'regions_completed',
                                  'termination_reason', 'distance_traveled', 'bayesian_update_count'):
                         self.assertEqual(getattr(r, name), getattr(baseline, name))
-                    self.assertEqual(r.summary(), baseline.summary())
+                    # Only the four checkpoint-dependent regional summaries may differ.
+                    actual, expected = r.summary(), baseline.summary()
+                    for key in ('initial_target_region_probability', 'final_target_region_probability',
+                                'initial_target_region_rank', 'final_target_region_rank'):
+                        self.assertIsNone(expected.pop(key))
+                        self.assertIsNotNone(actual.pop(key))
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(r.region_history, baseline.region_history)
                     np.testing.assert_array_equal(r.final_belief, baseline.final_belief)
                     self.assertEqual(len(r.belief_checkpoints), r.completed_sweeps + 2)
                     self.assertAlmostEqual(r.belief_checkpoints[-1].target_cell_probability,

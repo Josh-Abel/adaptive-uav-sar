@@ -1,6 +1,6 @@
 """Mutable state for one closed-loop SAR mission."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import Literal
 
@@ -10,6 +10,7 @@ from .config import SimulationConfig
 from .belief_diagnostics import (BeliefCheckpoint, CheckpointReason,
                                  regional_rank, posterior_entropy_bits)
 from .detection_model import BeliefMap
+from .region_history import RegionVisit
 from .probability_support import apply_probability_floor
 
 Cell = tuple[int, int]  # (row, column)
@@ -87,6 +88,8 @@ class SimulationState:
 
     belief_checkpoints: list[BeliefCheckpoint] = field(default_factory=list, init=False, repr=False)
     _target_region_id: int = field(init=False, repr=False)
+    region_history: list[RegionVisit] = field(default_factory=list, init=False, repr=False)
+    _active_visit: RegionVisit | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         # Expect a normalized, masked prior; apply the configured floor once below.
@@ -260,7 +263,10 @@ class SimulationState:
         self._save_belief_snapshot('interval')
 
     def record_final_belief(self) -> None:
-        """Call when the simulator terminates, even midway through a sweep."""
+        """Finalize histories at termination, even midway through a sweep."""
+        # Retain current_region for the existing interrupted-region result field.
+        if self._active_visit is not None:
+            self._finish_region_visit(completed=False)
         if self.belief_logging_enabled and (
             not self.belief_history or self.belief_history[-1].reason != 'final'
         ):
@@ -276,14 +282,48 @@ class SimulationState:
             raise ValueError('Cannot start another region now.')
         if type(region_id) is not int or not 0 <= region_id < self.config.regions_per_axis ** 2:
             raise ValueError('Invalid region ID.')
+        # Capture the mass before any transit sensing changes the posterior.
+        self._active_visit = RegionVisit(
+            selection_index=len(self.regions_started), region_id=region_id,
+            selection_distance=self.distance_traveled, entry_distance=None,
+            end_distance=self.distance_traveled, completed=False,
+            probability_at_selection=self.current_region_probabilities()[region_id],
+        )
         self.current_region = region_id
         self.regions_started.append(region_id)
+
+    def record_region_entry(self) -> None:
+        """Record arrival at the planned entry before its first sweep observation."""
+        if self._active_visit is None:
+            raise ValueError('No active region visit to enter.')
+        if self._active_visit.entry_distance is not None:
+            raise ValueError('Region entry already recorded.')
+        self._active_visit = replace(self._active_visit,
+                                     entry_distance=self.distance_traveled)
+
+    def _finish_region_visit(self, *, completed: bool) -> None:
+        """Close the active visit without changing the existing region lifecycle."""
+        if self._active_visit is None:
+            return
+        self.region_history.append(replace(self._active_visit,
+                                           end_distance=self.distance_traveled,
+                                           completed=completed))
+        self._active_visit = None
+
+    def region_visit_history(self) -> tuple[RegionVisit, ...]:
+        """Snapshot visit records; support low-level callers without final logging."""
+        records = tuple(self.region_history)
+        if self._active_visit is not None:
+            # Result capture stays read-only even when a caller bypasses finalization.
+            records += (replace(self._active_visit, end_distance=self.distance_traveled),)
+        return records
 
     def complete_region(self) -> None:
         """Record a fully completed sweep, including legitimate revisits."""
         if self.current_region is None:
             raise ValueError('No active region to complete.')
         self.regions_completed.append(self.current_region)
+        self._finish_region_visit(completed=True)
         # Capture before clearing the active region so its ID is retained.
         if self.config.snapshot_after_sweep:
             self._save_belief_snapshot('sweep')

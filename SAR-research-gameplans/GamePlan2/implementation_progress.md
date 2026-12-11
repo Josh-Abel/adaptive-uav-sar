@@ -701,3 +701,49 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: validate local full regression, commit/push, discuss Step 6.7.4 region histories and recovery metrics. No experimental performance results claimed.
+
+
+## Step 6.7.3 validation closure
+
+User local regression `regression_step6_7_3.txt`: 483 tests passed in 7.100 seconds, zero failures/errors. Non-blocking Matplotlib warnings unchanged. Step 6.7.3 complete.
+
+
+## Step 6.7.4 - Region histories and recovery metrics
+
+All twelve decisions approved on 2026-12-10. This step adds observational instrumentation, without changing any search decisions, movement, sensor draws, Bayesian updates, scenario preparation or probability flooring.
+
+### Region visit records
+
+`simulation/region_history.py` defines immutable `RegionVisit` records: `selection_index` (zero-based), `region_id`, `selection_distance`, `entry_distance` (optional), `end_distance`, `completed`, and `probability_at_selection`. Distances are cumulative physical costs in cell units. State captures current cached regional mass before transit or sensing, retains a private active record, and closes it at completion or terminal interruption. `Simulator._search_region()` records planned sweep-entry arrival before entry sensing, including arrival at exact budget exhaustion or alternative obstacle-aware entry. Initial detection during transit or any interrupted transit before the entry leaves entry distance null. The no-progress guard still runs before `start_region()`; rejected selections are not counted as visits. Region histories are always recorded, regardless of belief logging. Existing `regions_started`, `regions_completed` and `interrupted_region` semantics are unchanged. Each accepted revisit has its own record. State finalization retains the interrupted-region ID and is idempotent. Legacy low-level callers can complete regions without reporting planned entry (null entry); result capture without the final hook when both belief logging mechanisms are disabled creates a read-only incomplete record without mutating state.
+
+### Recovery metrics and interpretation
+
+`SimulationResult.region_history` is an immutable tuple. Its scalar `summary()` retains existing fields and adds:
+
+- `target_region_id`, using the canonical region partition.
+- `first_target_region_selection_distance` and `target_region_selection_count`, based on accepted region selections.
+- `first_target_region_entry_distance`, based on initial occupancy and actual sampled movement endpoints, regardless of selected region or phase. This is separate from planned sweep-entry arrival.
+- `first_target_cell_observation_distance` and `target_cell_observation_count`, based on actual sensor events at the target cell, including transit, repeated misses and a hit. Unsensed movement is not a detection opportunity.
+- `initial_target_region_probability`, `final_target_region_probability`, `initial_target_region_rank`, `final_target_region_rank`, read from post-floor initial and final compact checkpoints. All four are null when compact checkpoint logging is disabled, even if full snapshots are available. Existing target-cell probability metrics remain available.
+- `failure_class`: `success` if detected; otherwise `abnormal_termination` for route failure, impossible observation or no progress; otherwise (budget exhaustion) `region_coverage_failure` if never physically entered the target region, `cell_coverage_failure` if entered but never observed the target cell, and `sensor_failure` if observed the target cell without detection. Execution exceptions are distinct from handled simulator terminations. Classes are mutually exclusive and do not prove causal effects of strategy on their own.
+
+Missing event distances are null; zero distance is a legitimate event. Counts are zero when no events occurred. Physical entry and observation metrics are cached from existing event histories on the result (no duplicate trajectory log), and region geometry is resolved using the existing partition function. Selection mass uses cached regional probabilities, not a full-map calculation. S6 remains a non-operational belief placeholder for downstream filtering. The existing runner automatically includes these scalar metrics in summary CSV rows. Dedicated visit/checkpoint history exports remain deferred to Step 6.7.5.
+
+### Implementation and validation
+
+New `adaptive_uav_sar/simulation/region_history.py` and `unittests/test_recovery_metrics.py`; updated `simulation/state.py`, `simulation/simulator.py`, `simulation/results.py`, and `unittests/test_belief_diagnostics.py`. The latter existing test now compares all summary fields except the four intentionally nullable checkpoint-dependent fields, asserts their expected availability, and additionally compares region visit records. No existing test methods removed or added in that module. The new test file adds 42 methods (29 unit/state/result tests and 13 real simulator/runner integration tests). No changes to search strategies, config, sensor, movement, belief diagnostics, probability preparation or runner APIs. Verified GitHub blob hashes of modified production/test baselines against the local source copies.
+
+- All 42 new tests passed in the reconstructed package. The 28 Step 6.7.3 diagnostic tests passed after the targeted assertion update.
+- Partial regression: 203 tests attempted, 200 passed, zero assertion failures, three import errors from existing plotting tests because `plots/plot_simulation.py` is absent in the reconstructed execution package. Full repository regression not executed here.
+- Additional direct comparison of the unmodified Step 6.7.3 runner and updated Step 6.7.4 runner across 24 matched trials (168 episode pairs; all seven strategies, three displacement severities, two sensor seeds, four target/obstacle settings) yielded identical legacy summary fields, movement and observation histories, existing region ID histories, full belief snapshot arrays, compact belief checkpoints, initial belief maps and final positions. These are regression checks, not research performance results.
+- All six supplied Python files passed `python -m py_compile`. Local full regression expectation: 525 tests (483 + 42), pending user verification.
+
+From repository root after placing files and activating the environment:
+
+```bash
+python -m unittest discover -s unittests -p 'test_recovery_metrics.py' -v
+python -m unittest discover -s unittests -p 'test_belief_diagnostics.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_7_4.txt
+```
+
+Next: validate local full regression, then user commits/pushes. Discuss Step 6.7.5 runner exports, integration validation and regression. No repository writes by assistant.

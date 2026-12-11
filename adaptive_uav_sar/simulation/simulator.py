@@ -123,6 +123,9 @@ class Simulator:
         if state.position != entry:
             raise TransitRouteError('Transit ended before reaching the entry.')
 
+        # Arrival at the planned sweep entry precedes sensing, even at zero budget.
+        state.record_region_entry()
+
         # Track actual observations, not planner destinations. A detour may
         # revisit cells or leave the region; those misses still update belief.
         covered: set[Cell] = set()

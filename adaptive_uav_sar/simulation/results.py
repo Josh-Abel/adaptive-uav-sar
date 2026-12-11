@@ -2,12 +2,15 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from math import fsum
+from functools import cached_property
 
 import numpy as np
 
 from .config import SimulationConfig
 from .belief_diagnostics import BeliefCheckpoint
 from .detection_model import DetectionModel
+from .region_history import RegionVisit
+from .region_sweep import Region, partition_regions
 from .state import Cell, MovementEvent, ObservationEvent, BeliefSnapshot, SimulationState
 
 
@@ -47,6 +50,8 @@ class SimulationResult:
 
     belief_checkpoints: tuple[BeliefCheckpoint, ...] = field(default=(), repr=False)
 
+    region_history: tuple[RegionVisit, ...] = field(default=(), repr=False)
+
     @classmethod
     def from_state(cls, state: SimulationState, termination_reason: TerminationReason,
                    *, strategy_name: str, sensor: DetectionModel) -> 'SimulationResult':
@@ -70,7 +75,8 @@ class SimulationResult:
                    state.initial_belief, state.target_valid_mask, state.uav_traversable_mask,
                    tuple(state.movements), tuple(state.observations),
                    tuple(state.regions_started), tuple(state.regions_completed),
-                   tuple(state.belief_history), tuple(state.belief_checkpoints))
+                   tuple(state.belief_history), tuple(state.belief_checkpoints),
+                   state.region_visit_history())
 
     @property
     def success(self) -> bool:
@@ -150,6 +156,94 @@ class SimulationResult:
         """Reuse final snapshot; None when belief logging was disabled."""
         return self.belief_history[-1].belief if self.belief_history else None
 
+    @cached_property
+    def _target_region(self) -> Region:
+        """Resolve using the same canonical partition as the simulator."""
+        row, col = self.target_position
+        return next(region for region in partition_regions(
+            self.initial_belief.shape, self.config.regions_per_axis)
+            if region.r0 <= row < region.r1 and region.c0 <= col < region.c1)
+
+    @property
+    def target_region_id(self) -> int:
+        return self._target_region.id
+
+    @property
+    def first_target_region_selection_distance(self) -> float | None:
+        return next((v.selection_distance for v in self.region_history
+                     if v.region_id == self.target_region_id), None)
+
+    @cached_property
+    def first_target_region_entry_distance(self) -> float | None:
+        """Physical occupancy includes the start, transit and sweep detours."""
+        region = self._target_region
+
+        def inside(cell: Cell) -> bool:
+            row, col = cell
+            return region.r0 <= row < region.r1 and region.c0 <= col < region.c1
+
+        if inside(self.config.resolve_start_position(self.initial_belief.shape)):
+            return 0.0
+        return next((event.total_distance for event in self.movements
+                     if inside(event.end)), None)
+
+    @cached_property
+    def _target_observation_metrics(self) -> tuple[float | None, int]:
+        """Scan once; count only actual sensor events, including the final hit."""
+        first = None
+        count = 0
+        for event in self.observations:
+            if event.position == self.target_position:
+                if count == 0:
+                    first = event.total_distance
+                count += 1
+        return first, count
+
+    @property
+    def first_target_cell_observation_distance(self) -> float | None:
+        return self._target_observation_metrics[0]
+
+    @property
+    def target_cell_observation_count(self) -> int:
+        return self._target_observation_metrics[1]
+
+    @property
+    def target_region_selection_count(self) -> int:
+        return self.regions_started.count(self.target_region_id)
+
+    @property
+    def initial_target_region_probability(self) -> float | None:
+        return (self.belief_checkpoints[0].target_region_probability
+                if self.belief_checkpoints else None)
+
+    @property
+    def final_target_region_probability(self) -> float | None:
+        return (self.belief_checkpoints[-1].target_region_probability
+                if self.belief_checkpoints else None)
+
+    @property
+    def initial_target_region_rank(self) -> int | None:
+        return (self.belief_checkpoints[0].target_region_rank
+                if self.belief_checkpoints else None)
+
+    @property
+    def final_target_region_rank(self) -> int | None:
+        return (self.belief_checkpoints[-1].target_region_rank
+                if self.belief_checkpoints else None)
+
+    @property
+    def failure_class(self) -> str:
+        """Classify completed episodes, with abnormal termination taking precedence."""
+        if self.success:
+            return 'success'
+        if self.termination_reason != TerminationReason.BUDGET_EXHAUSTED:
+            return 'abnormal_termination'
+        if self.first_target_region_entry_distance is None:
+            return 'region_coverage_failure'
+        if self.target_cell_observation_count == 0:
+            return 'cell_coverage_failure'
+        return 'sensor_failure'
+
     def summary(self) -> dict:
         """Flat scalar metrics suitable for a future CSV or experiment table."""
         return dict(strategy_name=self.strategy_name,
@@ -172,7 +266,18 @@ class SimulationResult:
                     coverage_fraction=self.coverage_fraction,
                     initial_target_probability=self.initial_target_probability,
                     final_target_probability=self.final_target_probability,
-                    initial_zero_support_count=self.initial_zero_support_count)
+                    initial_zero_support_count=self.initial_zero_support_count,
+                    target_region_id=self.target_region_id,
+                    first_target_region_selection_distance=self.first_target_region_selection_distance,
+                    first_target_region_entry_distance=self.first_target_region_entry_distance,
+                    first_target_cell_observation_distance=self.first_target_cell_observation_distance,
+                    target_cell_observation_count=self.target_cell_observation_count,
+                    target_region_selection_count=self.target_region_selection_count,
+                    initial_target_region_probability=self.initial_target_region_probability,
+                    final_target_region_probability=self.final_target_region_probability,
+                    initial_target_region_rank=self.initial_target_region_rank,
+                    final_target_region_rank=self.final_target_region_rank,
+                    failure_class=self.failure_class)
 
 
 if __name__ == '__main__':
