@@ -338,3 +338,34 @@ All twelve decisions approved on 2026-12-10. This step adds observational instru
 - `failure_class`: `success` if detected; otherwise `abnormal_termination` for route failure, impossible observation or no progress; otherwise (budget exhaustion) `region_coverage_failure` if never physically entered the target region, `cell_coverage_failure` if entered but never observed the target cell, and `sensor_failure` if observed the target cell without detection. Execution exceptions are distinct from handled simulator terminations. Classes are mutually exclusive and do not prove causal effects of strategy on their own.
 
 Missing event distances are null; zero distance is a legitimate event. Counts are zero when no events occurred. Physical entry and observation metrics are cached from existing event histories on the result (no duplicate trajectory log), and region geometry is resolved using the existing partition function. Selection mass uses cached regional probabilities, not a full-map calculation. S6 remains a non-operational belief placeholder for downstream filtering. The existing runner automatically includes these scalar metrics in summary CSV rows. Dedicated visit/checkpoint history exports remain deferred to Step 6.7.5.
+
+
+## Step 6.7.5 - Approved runner export and integration conventions
+
+The user approved all twelve decisions for Step 6.7.5:
+
+1. Export compact belief checkpoints and region visits as CSV only; do not duplicate histories as JSON.
+2. Export histories only when requested through `save_trial(..., export_histories=True)` or CLI `--export-histories`. Default output remains the existing three files.
+3. Include `strategy_name`, `belief_is_operational` and all fields of the existing dataclasses, in stable declaration order.
+4. Use strategy name as the local episode identifier within a matched trial. Global episode identifiers belong to 6.9.
+5. Encode `None` as an empty CSV field and preserve zeros and Boolean values (`True`/`False`).
+6. Write header-only history CSVs when no corresponding records exist.
+7. Add CLI `--no-belief-checkpoints` and `--log-belief-entropy`; retain existing defaults and options.
+8. Reject `--export-histories` without `--output-dir` and reject combining the two conflicting belief logging flags before simulation.
+9. Separate reusable row generation and CSV writing into `adaptive_uav_sar/experiment_exports.py`; retain `save_trial` as the existing entry point.
+10. Serialize existing completed `TrialResult` objects only; do not rerun, replay updates or materialize new posterior maps.
+11. Validate all seven strategies, all three corruption families, prepared scenario reuse, logging combinations, failure classes and CSV round-trip consistency.
+12. Defer global IDs, batch execution, runtime measurement, deduplication, aggregate statistics and resumability to subsequent steps.
+
+### Single-trial output schema
+
+The output directory must be new. Existing `summary.csv`, `metadata.json` and `scenario_maps.npz` are unchanged by default. With histories requested, the same directory also contains:
+
+- `belief_diagnostics.csv`: `strategy_name`, `belief_is_operational`, `reason`, `observation_count`, `completed_sweeps`, `total_distance`, `bayesian_update_count`, `target_cell_probability`, `target_region_probability`, `target_region_rank`, `entropy_bits`.
+- `region_history.csv`: `strategy_name`, `belief_is_operational`, `selection_index`, `region_id`, `selection_distance`, `entry_distance`, `end_distance`, `completed`, `probability_at_selection`.
+
+Rows preserve strategy order and chronological record order; coincident checkpoints remain separate. Distance units are cumulative cell units. Entropy is in bits. S6 retains numerical placeholder records marked non-operational. CSV schema names are the current dataclass names; the conceptual batch schema in the earlier design will be reconciled with these names in subsequent batch steps. CSV serialization is streamed without collecting a second history list. The standalone writer uses exclusive creation to prevent overwriting existing history files. Failed writes may leave partial output; transactional batch export/recovery is deferred.
+
+### Validation status
+
+Step 6.7.4 full local regression passed: 525 tests in 7.638 seconds, zero failures/errors (`regression_step6_7_4.txt`). Step 6.7.5 implementation has been authored. All three delivered Python files passed compilation. Ten standalone serialization tests passed against the actual checkpoint and visit dataclasses, using small serialization fixtures. Twelve real simulator/runner integration tests are authored but have not been executed in this environment; repository cloning failed due to DNS restrictions and the mounted source set lacks simulator dependencies. No end-to-end experimental trial or full regression is claimed. Expected local full regression count is 547 (525 + 22), pending validation.

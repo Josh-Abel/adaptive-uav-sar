@@ -747,3 +747,34 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: validate local full regression, then user commits/pushes. Discuss Step 6.7.5 runner exports, integration validation and regression. No repository writes by assistant.
+
+
+## Step 6.7.4 local regression closure
+
+User-supplied `regression_step6_7_4.txt` reports 525 passing tests in 7.638 seconds, zero failures and errors. Step 6.7.4 validated and closed. Existing Matplotlib pending deprecation warnings remain nonblocking.
+
+## Step 6.7.5 - Compact history exports and CLI integration
+
+Status: implemented, standalone serialization validated; real simulator integration and full local regression pending. All twelve approved decisions are recorded in the appended Step 6.7.5 section of `experimental_design.md`.
+
+### Files and implementation
+
+- New `adaptive_uav_sar/experiment_exports.py`: stable field names derived from existing immutable dataclasses; generator functions `belief_diagnostic_rows`, `region_history_rows`; exclusive-create streaming `write_history_csv`; `save_trial_histories` writes both files. Identifiers come from each result and existing strategy metadata. No import-time dependency on the trial runner (type-only import).
+- Updated `adaptive_uav_sar/run_simulation.py`: keyword-only `export_histories=False` for `save_trial`, with Boolean validation before directory creation. Three CLI flags, early validation and configuration forwarding. Existing default `save_trial` call form preserved. No changes to core simulator or policy behavior.
+- New `unittests/test_experiment_exports.py`: 22 methods (10 serialization unit tests and 12 real simulator/runner integration tests). Covers stable columns, ordered records, S6 provenance, null/zero/Boolean encoding, header-only CSVs, no-overwrite, source record immutability, default files, all strategies and corruption families, scenario reuse, logging, no rerun or materialization, CLI validation/forwarding and five failure classes.
+- Both research documents updated. Original runner and documents matched GitHub blob hashes 128ca23459cca1f3eba0d6ff9887068c3a86d96b, 6e158e92784076a8d59ce346bbbf190e94ef8e75 and 7bcad0832c43ebc3fb7900f131467bd9c710731d respectively before editing. No repository writes.
+
+### Validation performed
+
+All delivered Python files compile. All 10 standalone serialization tests passed in a temporary package containing actual `BeliefCheckpoint` and `RegionVisit` definitions and the new exporter. These tests intentionally use small fixture records rather than simulate episodes. Git cloning failed with `Could not resolve host: github.com`; several necessary simulator source modules are not mounted. The 12 integration tests and full regression remain unexecuted here. Expected local total: 547 tests. See `test_results.txt` for the standalone test output. No pilot results claimed.
+
+From repository root after placing files:
+
+```bash
+source .venv/bin/activate
+python -m unittest discover -s unittests -p 'test_experiment_exports.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_7_5.txt
+python -m adaptive_uav_sar.run_simulation --size 20 --regions 5 --budget 200 --strategies S1 S2 S3 S4 S5 S6 S7 --target-position 15 15 --sensor-seed 1000 --no-sweep-snapshots --export-histories --output-dir results/step6_7_5
+```
+
+The smoke trial is for export verification, not a research experiment. Verify the five files, summary rows for all seven strategies, checkpoint and region schemas, and S6 non-operational flags. After local regression passes, user commits/pushes, closes Step 6.7 and proceeds to Step 6.8 (deterministic target selection and map metrics). No batch runner or global identifiers yet.

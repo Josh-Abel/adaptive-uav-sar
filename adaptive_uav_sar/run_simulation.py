@@ -13,6 +13,7 @@ import numpy as np
 
 from .heatmap_corruption.spatial_displacement import gaussian_mixture_heatmap
 from .scenario_preparation import PreparedScenario, prepare_scenario
+from .experiment_exports import save_trial_histories
 from .simulation.config import SimulationConfig
 from .simulation.detection_model import DetectionModel
 from .simulation.results import SimulationResult
@@ -179,11 +180,13 @@ def _json_safe(value):
     return value
 
 
-def save_trial(trial: TrialResult, output_dir: Path) -> None:
-    """Save scenario maps, settings and scalar metrics; do not duplicate histories.
+def save_trial(trial: TrialResult, output_dir: Path, *, export_histories: bool = False) -> None:
+    """Save scenario maps, settings, scalar metrics and optional compact histories.
 
     Require a new directory to avoid overwriting another trial's results.
     """
+    if type(export_histories) is not bool:
+        raise ValueError('export_histories must be a Boolean.')
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=False)
     rows = summary_rows(trial)
@@ -200,6 +203,8 @@ def save_trial(trial: TrialResult, output_dir: Path) -> None:
                         corrupted_prior=trial.corrupted_prior,
                         target_valid_mask=first.target_valid_mask,
                         uav_traversable_mask=first.uav_traversable_mask)
+    if export_histories:
+        save_trial_histories(trial, output_dir)
 
 
 # Plot selection is separate from simulation configuration and research settings.
@@ -297,6 +302,10 @@ def main():
     parser.add_argument('--no-transit-updates', action='store_true')
     parser.add_argument('--no-sweep-snapshots', action='store_true')
     parser.add_argument('--snapshot-interval', type=int)
+    parser.add_argument('--no-belief-checkpoints', action='store_true')
+    parser.add_argument('--log-belief-entropy', action='store_true')
+    parser.add_argument('--export-histories', action='store_true',
+                        help='Export compact belief and region histories; requires --output-dir')
     parser.add_argument('--output-dir', type=Path, help='Optional NEW directory for trial files')
     parser.add_argument('--plots', nargs='+', choices=(*PLOT_TYPES, 'all'), default=(),
                         help='Optional plot exports (all includes animation); requires --output-dir')
@@ -304,6 +313,10 @@ def main():
     parser.add_argument('--animation-fps', type=int, default=20)
     parser.add_argument('--animation-format', choices=['gif', 'mp4'], default='gif')
     args = parser.parse_args()
+    if args.export_histories and args.output_dir is None:
+        parser.error('--export-histories requires --output-dir')
+    if args.no_belief_checkpoints and args.log_belief_entropy:
+        parser.error('--log-belief-entropy requires belief checkpoints')
     if args.plots and args.output_dir is None:
         parser.error('--plots requires --output-dir')
     if 'animation' in args.plots or 'all' in args.plots:
@@ -321,7 +334,9 @@ def main():
                               detect_during_transit=not args.no_transit_sensing,
                               update_belief_during_transit=not (args.no_transit_sensing or args.no_transit_updates),
                               snapshot_after_sweep=not args.no_sweep_snapshots,
-                              belief_snapshot_interval=args.snapshot_interval)
+                              belief_snapshot_interval=args.snapshot_interval,
+                              log_belief_checkpoints=not args.no_belief_checkpoints,
+                              log_belief_entropy=args.log_belief_entropy)
     truth = (np.load(args.truth_npy, allow_pickle=False) if args.truth_npy is not None
              else gaussian_mixture_heatmap(args.size))
     valid = (np.load(args.target_valid_mask_npy, allow_pickle=False)
@@ -343,7 +358,10 @@ def main():
         print(f'{r.strategy_name:<10} {r.termination_reason.value:<25} {r.distance_traveled:10.2f} '
               f'{r.observation_count:8d} {r.completed_sweeps:8d} {r.coverage_fraction:10.2%}')
     if args.output_dir is not None:
-        save_trial(trial, args.output_dir)
+        if args.export_histories:
+            save_trial(trial, args.output_dir, export_histories=True)
+        else:
+            save_trial(trial, args.output_dir)
         print(f'Saved trial to {args.output_dir}')
         if args.plots:
             if not (config.snapshot_after_sweep or config.belief_snapshot_interval):
