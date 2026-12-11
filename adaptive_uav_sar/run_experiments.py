@@ -41,7 +41,14 @@ def main(argv: list[str] | None = None) -> int:
     resume.add_argument('--continue-on-error', action='store_true')
     status = commands.add_parser('status')
     status.add_argument('--output-dir', type=Path, required=True)
+    export = commands.add_parser('export')
+    export.add_argument('--output-dir', type=Path, required=True)
+    export.add_argument('--export-dir', type=Path)
     args = parser.parse_args(argv)
+    if args.command == 'export':
+        from .experiments.batch_exports import export_batch
+        print(json.dumps(export_batch(args.output_dir, export_dir=args.export_dir), indent=2, sort_keys=True))
+        return 0
     if args.command == 'status':
         print(json.dumps(execution_status(args.output_dir), indent=2, sort_keys=True))
         return 0

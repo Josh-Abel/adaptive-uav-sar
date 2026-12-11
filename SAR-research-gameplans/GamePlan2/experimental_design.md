@@ -960,3 +960,62 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Next: Step 6.10.8 analysis reconstruction and batch exports after local validation. Keep all validation runs separate from the full pilot, which requires separate approval after representative benchmarking.
+
+
+## Step 6.10.8 - Analysis reconstruction and batch exports (implemented; local integration pending)
+
+### Close Step 6.10.7
+
+The local regression passed all 782 tests in 162.399 seconds, including the actual spawn equivalence test and all eight parallel execution tests. Both validation runs completed 21 canonical episodes with no errors. Serial (one worker) elapsed time was 0.670981167 s, and parallel (two workers) elapsed time was 3.118965083 s; aggregate simulation times were 0.574862295 s and 0.577588873 s, respectively. The measured speedup was approximately 0.215x and efficiency 10.8%. These small batches are dominated by overhead and should not determine the pilot worker count. The separate manual 21-episode database equality comparison output was not supplied; the automated equivalence integration test passed. No full pilot execution has started.
+
+### What reconstruction does
+
+The existing manifest and equivalence plan remain unchanged. Step 6.10.8 adds `experiments/analysis_reconstruction.py` and `experiments/batch_exports.py`. The CLI gains `export`. These operations reuse audited canonical physical results, not new simulation runs. Export takes the existing coordinator lock, revalidates archived manifest bytes, execution scope, compatibility and shared maps, opens the existing SQLite store, and audits its committed results. It never recovers attempts, retries errors or launches a search.
+
+The physical results table has one row per completed canonical episode, with its canonical plan identifiers, complete scalar summary and measured simulation/extraction durations. The analysis table has one row per original request whose source episode is in the selected execution scope. It includes incomplete selected requests with `result_available=False`, explicit `execution_status`, and blank scientific outcomes. Requests outside the execution scope are absent, not marked pending or failed. The archived `status` column in both manifest-derived tables remains the original planning status; `execution_status` is the actual durable execution state. A completed physical simulation can be unsuccessful scientifically, which must be distinguished from an infrastructure error or missing result.
+
+Field ownership is explicit:
+
+| Field group | Authoritative source |
+|---|---|
+| Requested strategy, corruption, epsilon, target, sensor seed, group, label and provenance | Original manifest row |
+| Canonical identifiers, strategy/corruption/epsilon and request fanout | Episode plan |
+| Execution status and result availability | SQLite |
+| Detection, distance, coverage, observation, sweep, recovery and initial/final operational belief metrics | Canonical physical result (equivalence checked) |
+| Policy information-use flags | Existing `strategy_metadata` for requested strategy |
+| Requested map TV, corruption seed, map information metrics and raw corrupted/reference ratios | Original prepared-map metadata and manifest diagnostics |
+| Pre-floor support and target probability for corrupted-prior policies | Requested map metadata and requested pre-floor cell probability |
+| Pre-floor support and target probability for S1/S4/S6 | Canonical initialized prior metrics (blank when not executed) |
+| Belief checkpoints and region visits | Physical episode ID and ordinal, never duplicated for analysis aliases |
+
+S6 retains placeholder belief metrics for auditing but is explicitly flagged `belief_is_operational=False`; they must not be interpreted as operational Bayesian beliefs. Undefined probability ratios and missing metrics remain blank in CSV. A successful or unsuccessful scientific outcome is only populated when a result is available. The `source_episode_id` foreign key joins analysis rows to `episode_results.csv` and both history tables. Multiple request rows sharing a physical ID are not independent samples. Group and label overlap must also be respected in later statistical analysis. No aggregation or inference is introduced here.
+
+### Export directory
+
+```
+exports/
+  episode_results.csv
+  analysis_results.csv
+  execution_status.csv
+  histories/
+    belief_diagnostics.csv
+    region_history.csv
+  export_summary.json
+```
+
+The history files use the existing dataclass fields and are streamed one physical episode at a time. Scalar summaries are retained for the join. CSV schemas and row order are deterministic, even for an empty result table. The export summary records full planned counts, selected/completed counts, durable status counts, experiment identity and SHA-256 for each CSV. No existing export is overwritten; `--export-dir` chooses a new destination for a later snapshot. Exports cannot be written under immutable inputs or scenarios directories. All output is staged first, then published into an exclusively created destination; `export_summary.json` is published last as a completion marker. A hard crash during publication can leave an incomplete export directory, which must not be used as a complete export; use a fresh destination. Export is derived data, not a replacement for SQLite or a cryptographic signature. SQLite may perform normal journal recovery on open. The v1 execution schema remains validation-only; pilot authorization and purpose handling will be extended only at the approved full-pilot step.
+
+### Validation
+
+The archived pilot manifest was inspected directly: 22,380 analysis rows map to 6,654 canonical physical IDs. All fanout counts and direct request links were consistent. The first 21 canonical IDs in lexicographic order select 67 analysis requests (A=5, B=31, C=31). A complete pilot would export 6,654 physical rows and 22,380 analysis rows, with histories stored once per physical episode. The 21-episode validation batches should each export 21 completed physical rows and 67 completed analysis rows.
+
+Ten delivered test methods passed in the isolated environment (six reconstruction tests, four batch-export tests). The latter used actual archived manifest tables, the real batch/store/export infrastructure and SQLite with synthetic simulator payloads, maps and mocked loader validation. A separate full-archive reconstruction check used synthetic scientific summaries for all 6,654 IDs and verified all 22,380 requests and the 21-to-67 subset. All four Python files compiled. One additional test compares reconstructed aliases directly against authentic named simulations for every present nontrivial equivalence rule; it has not run here. Authentic integration and full regression remain pending on the local repository. Expected total: 793 tests (782 + 11). No new actual pilot episodes or remote GitHub changes were made.
+
+```bash
+python -m unittest discover -s unittests -p 'test_batch_exports.py' -v
+python -m adaptive_uav_sar.run_experiments export --output-dir results/step6_10_7_serial
+python -m adaptive_uav_sar.run_experiments export --output-dir results/step6_10_7_parallel
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_8.txt
+```
+
+After local verification, proceed to Step 6.10.9, integrated validation and representative benchmarking. Full pilot still requires separate approval. The new implementation is based on the exact previously delivered Step 6.10.7 files and inspected simulator interfaces; no fingerprinted source files were changed.
