@@ -815,3 +815,22 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: confirm local regression, then 6.8.2 regional analysis. Remaining implementation: 6.8.3 deterministic target selection, 6.8.4 map information and floor diagnostics, 6.8.5 integration and final documentation. Context remains adequate for the current step; exact live context utilization is unavailable. Do not claim the Step 6.8.1 maps have been verified until the local real-map tests pass.
+
+## Step 6.8.1 validation closure and Step 6.8.2 regional analysis (2026-12-11)
+
+User-provided `regression_step6_8_1.txt` confirms 561 tests passed in 6.877 seconds, including all 14 new configuration and real-map tests. Step 6.8.1 is closed. No new pilot results are claimed.
+
+Step 6.8.2 adds `adaptive_uav_sar/experiments/regional_analysis.py`. `analyze_regions(scenario, config)` returns a tuple of frozen `RegionalAnalysis` records in canonical region ID order. Each record stores the existing Region geometry, accessibility, reference/corrupted mass, class and rank. It validates the prepared scenario's configuration, uses existing `partition_regions`, `region_probability_masses` and `regional_rank`, and never floors or modifies the maps. Full regional masses and minimum competition ranks include inaccessible cells and regions; accessibility means at least one physically reachable cell, independent of target validity. Unreachable regions are unclassified (`None`), not labeled zero. Accessible zero-mass regions are classified `zero`.
+
+`classify_regions(masses, accessible_region_ids)` independently classifies each map. Sort positive accessible masses descending, breaking ties by ascending ID; take the first and last ceil(N/5) entries as high and low, respectively, with high precedence for N=1. Remaining positive regions are medium. In a tied group the last entries of the ordering have larger IDs; this is the deterministic boundary convention. No cutoff or numerical tie tolerance is used. A region's numerical rank may differ from its classification ordering because tied masses share the minimum competition rank over the entire partition. These labels are research-only and do not affect policies. No target selection, floor diagnostics, manifest, or simulator changes.
+
+Validation: added 16 tests in `unittests/test_regional_analysis.py` (8 standalone classification tests and 8 prepared-map integration tests). Both Python files compile. All 8 standalone tests passed in this environment. Full new-module discovery encountered missing `adaptive_uav_sar.scenario_preparation` at setup of the 8 integration tests; these remain unverified, not failed assertions. Git clone failed due to DNS resolution. No stubs or replacement implementations used. Expected full local regression count is 577 (561 + 16). Source interfaces retrieved from main; previous delivered document bytes matched current GitHub blob hashes 90a54748fcabecbc83f255dfb7937b49d5b65576 and 6f55d8343d27ce58553b4246f5ec610739ff4c35 before updating. No remote writes.
+
+Run from repository root:
+
+```bash
+python -m unittest discover -s unittests -p 'test_regional_analysis.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_2.txt
+```
+
+Next: validate locally, then implement 6.8.3 target eligibility, scenario predicates and deterministic percentile selection. Technical documentation updates remain grouped for 6.8.5.
