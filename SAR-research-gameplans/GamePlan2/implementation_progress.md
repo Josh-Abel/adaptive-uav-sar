@@ -1,14 +1,14 @@
 # SAR closed-loop simulator: implementation checkpoint
 
-**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 6 Part 2 complete; Part 3 starts at Step 6.8.
-**Checkpoint:** 2026-12-11. Steps 6.1-6.5 approved; 6.6 and all five 6.7 substeps implemented and locally validated. Latest full regression: 547 tests passed in 7.074 seconds, zero failures/errors (`regression_step6_7_5.txt`). Next: 6.8 deterministic target selection and map metrics. No verified pilot experiment results yet.
+**Project:** Research with Prof. Franz Kurfess, Game Plan 2, Phase 6 Part 3 complete; Part 4 starts at Step 6.9.
+**Checkpoint:** 2026-12-11. Steps 6.1-6.8 complete and locally validated. Latest full regression: 627 tests passed in 11.713 seconds, zero failures/errors (`regression_step6_8_5.txt`). Next: Step 6.9, experiment configuration matrix, manifest and verified deduplication. No pilot search performance results yet.
 
 This is a handoff for a fresh chat. The actual Python files are authoritative for implemented interfaces; this document supersedes older proposals in `closed_loop_simulator.md` when they conflict. Proposed decisions are distinguished from implemented behavior. Do not assume the local repository is identical to the attached files.
 
 
-## Current handoff (Phase 6 Part 3)
+## Current handoff (Phase 6 Part 4)
 
-The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the current standalone repository has a verified 547-test local regression. Historical checkpoints below are preserved as historical records.
+The current repository is `adaptive-uav-sar`, with package `adaptive_uav_sar/` and root `unittests/`. Historical `my_experiments` and SAREnv commands below are retained as historical evidence, not current commands. Use `python -m adaptive_uav_sar.run_simulation` and `python -m unittest discover -s unittests -p 'test_*.py' -v` from the repository root, in a Python >=3.10 environment. See Section 12 and [experimental_design.md](experimental_design.md) for the approved protocol; they supersede earlier experimental defaults and the historical next-task/attachment guidance. Actual current source is authoritative for implemented interfaces. Phase 5 is treated as closed for workflow progression by the move to Phase 6; the current standalone repository has a verified 627-test local regression. See the final Step 6.8 validation and Step 6.9 handoff at the end of this file. Historical checkpoints below are preserved as historical records.
 
 ## 1. Research objective and agreed design
 
@@ -896,3 +896,92 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: confirm local validation, then 6.8.5 integration, actual diagnostic heatmaps, full target and map checks, and technical documentation updates. Context remains adequate; exact context utilization is unavailable.
+
+
+## Step 6.8.4 validation closure and Step 6.8.5 integration (2026-12-11)
+
+The user-provided regression_step6_8_4.txt reports 613 tests in 7.340 seconds, OK, including all 18 new map-metric tests. Step 6.8.4 is closed. The user also supplied the following numerical preparation results (rounded here to six decimals; reference entropy is 10.879213 bits and reference zero count is 6819 for all maps).
+
+| Corruption | TV | JSD (bits) | Corrupted entropy (bits) | Entropy change (bits) | Lost reference mass | Corrupted zeros | Regional Spearman |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| C0 | 0 | 0 | 10.879213 | 0 | 0 | 6819 | 1 |
+| C1 | .330803 | .130465 | 10.879213 | 0 | .028870 | 6819 | .857258 |
+| C2 | .719391 | .612463 | 10.879213 | 0 | .339608 | 6819 | .234193 |
+| C3 | .184927 | .041339 | 10.204093 | -.675120 | 0 | 6819 | .999194 |
+| C4 | .668222 | .454512 | 7.742862 | -3.136351 | 0 | 6819 | .995968 |
+| C5 | .140724 | .030371 | 10.801137 | -.078077 | 0 | 6819 | .999194 |
+| C6 | .281448 | .183295 | 10.356469 | -.522744 | .281448 | 7219 | .838285 |
+
+C2 and C4 have similar TV distances but differ sharply in support loss and rank correlation. C6 loses 28.1448% of reference mass despite a lower TV than C4. These observations motivate retaining multiple map metrics; they are not search performance findings.
+
+For the C6 T3a target (33,37), region 6 has 400 zero-probability cells before flooring. User-reported diagnostics:
+
+| Epsilon | Allocated mass | Valid zeros after | Cell probability after | Region mass after | Rank after |
+|---|---:|---:|---:|---:|---:|
+| 0 | 0 | 7219 | 0 | 0 | 16 |
+| .01 | .01 | 0 | .00000139 | .000554 | 16 |
+| .05 | .05 | 0 | .00000693 | .002770 | 16 |
+| .10 | .10 | 0 | .00001385 | .005541 | 16 |
+
+All nonzero floors restore support, but the initial regional rank remains unchanged in this example. Bayesian negative observations preserve exact zeros without flooring. Flooring enables a relative probability increase as unsuccessful searches downweight other cells, but whether it improves detection remains an experimental question. No protocol changes are made based on these preparation results.
+
+### Step 6.8.5 implementation
+
+New `adaptive_uav_sar/experiments/preparation_diagnostics.py` provides `prepare_diagnostics()` returning frozen `PreparationReport` objects. Prepare C0-C6 once per call, reuse existing region analysis, target selection and information/floor functions, and retain the prepared maps. Report records include all six scenario selections per map, including unavailable pairs. No simulated episodes, manifests, global IDs, matched-corruption expansion or deduplication. Selected target occurrence rows retain both selection and eligibility labels. Floor diagnostics use approved epsilon levels per selected occurrence: all four for T1/T3a/T3b, E0/E1 for T2/T4/T5. This is hypothetical analysis only; overlapping occurrences retain their respective measurements and no strategy-specific operational floor is assigned. Expected counts from the prior local run: 7 maps, 175 regions, 42 candidate-count rows, 63 selected occurrences, 192 floor rows.
+
+`export_diagnostics()` writes map_metrics.csv, regional_analysis.csv, candidate_counts.csv, selected_targets.csv, floor_diagnostics.csv, corruption_metadata.json and optionally seven PNG files, into a new directory. No overwrite; partial output can remain after failure. Metadata retains requested and actual settings. CSV preserves zeros and uses blank for None; eligibility labels are semicolon-separated. Plot panels use a shared linear color scale within each corruption, not a global scale. The first two panels show reference/corrupted classes with canonical IDs and region boundaries; six panels show target coordinates on the corrupted map, including explicitly unavailable combinations. Plus marks start and circles mark selected targets. Row/column geometry follows the existing partition. `docs/12-experiment-preparation.md` explains the pipeline, outputs and APIs in readable terms; `docs/README.md` links it and identifies earlier references to planned Step 6.8 functionality as superseded. Existing simulator and runner modules are unchanged.
+
+Validation: 14 new unittest methods (7 isolated report/export/plot tests and 7 real protocol integration tests). All seven isolated tests passed in the container, including actual PNG rendering using explicit small fixture data. Full discovery stops at the integration class setup due to missing adaptive_uav_sar.simulation; git ls-remote failed to resolve github.com. Prior experiment module files were hash-verified against main, no stubs used to substitute for actual simulation dependencies. The seven real integration tests are not executed, and the actual C0-C6 plots and new complete pipeline output have not been generated in this environment. Expected local full regression is 627 tests (613 + 14). Tests lock observed local candidate counts and rounded TV/lost mass, and check actual target and floor consistency. No remote writes. Existing research documents matched main hashes 500a0774dd60631d0b6bb6fbef991387df30fcd0 and 59e75870f3d68bb989bc2502b09d413db36cbf02 before updating. Technical docs are updated through a new dedicated page and index rather than rewriting all prior pages.
+
+Run locally from repository root:
+
+```bash
+MPLBACKEND=Agg python -m adaptive_uav_sar.experiments.preparation_diagnostics --output-dir results/step6_8_preparation
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_experiment_preparation.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_5.txt
+```
+
+Next: confirm full local regression and inspect actual diagnostic outputs, then close Step 6.8. Step 6.9 will address experiment manifest, matched targets, epsilon assignment and physical episode deduplication. Step 6.10 will handle batch execution. No pilot performance results yet.
+
+
+## Step 6.8.5 local validation closure and Step 6.9 handoff (2026-12-11)
+
+Step 6.8 is complete. User-provided `regression_step6_8_5.txt` reports 627 tests in 11.713 seconds, OK, including all 14 new diagnostic tests and all seven real integration tests. CLI argument-validation errors are expected; existing Matplotlib pending deprecation warnings are non-blocking. This supersedes the pending local-validation statements in the preceding implementation record.
+
+### Verified preparation outputs
+
+The user supplied `step6_8_preparation.zip` from the actual diagnostic CLI run. The archive contains 13 substantive files (excluding directory entries and macOS archive metadata). All expected CSV row counts were confirmed directly from the archive:
+
+| Output | Actual count |
+|---|---:|
+| map_metrics.csv | 7 |
+| regional_analysis.csv | 175 |
+| candidate_counts.csv | 42 |
+| selected_targets.csv | 63 |
+| floor_diagnostics.csv | 192 |
+| corruption_metadata.json | 1 file |
+| C0-C6 preparation PNGs | 7 files |
+
+There are 21 available map-scenario combinations, all with three selected cells; the other 21 have no candidates. There are 63 distinct (corruption ID, row, column) pairs, and 45 distinct physical coordinates across corruptions. Thus Group B has 45 x 7 = 315 matched corruption-target combinations before strategy, epsilon, seed expansion and episode deduplication. The 18 repeated coordinate occurrences across maps are not additional independent physical locations. Candidate labels can overlap even though no coordinate was selected twice within the same corruption in this run. Recalculate actual eligibility labels under every destination corruption for Group B, including empty label sets. Do not assume selection labels transfer across maps.
+
+Additional direct CSV checks: regional masses sum to one for every reference and corrupted map (floating-point precision); selected region IDs agree with the canonical 20x20 region geometry; recorded distances agree with Euclidean distance from (50,50) to within 7.2e-15 cell units; all recorded allocated floor masses equal their requested epsilon for this protocol. The previous visual review reported overlapping C2/T5 labels and a dark C4 reference panel under the shared scale; these are non-blocking presentation limitations. T5 remains limited to eight candidates in one region of C2. Keep scenario imbalance and overlap explicit in downstream analyses. The numerical map metrics and C6 floor example are documented immediately above. No search performance outcomes are implied.
+
+### Next task: Step 6.9
+
+Read Sections 3, 4, 5.2, 5.3 and 6 of `experimental_design.md` and the actual main-branch source before proposing implementation. Reuse Step 6.8 preparation objects and existing runner APIs; do not reimplement the corruption or selection mathematics. Group A uses the selected map-specific targets; Group B uses the union of unique A coordinates on every map; Group C tests support sensitivity with matched target/map/seed and applicable epsilon levels. Preserve selection provenance, actual eligibility labels, requested condition metadata and physical episode mapping separately.
+
+Resolve the still-open epsilon rule for unlabeled and multiply labeled matched targets before coding. E0/E1 for unlabeled targets and the union of applicable epsilon sets for multiply labeled targets are suggestions, not approved decisions. E0-E3 are 0, .01, .05, .10; only S5/S7 use nonzero epsilon. Use pilot seeds 1000-1002 and controlled seeds 1000-1029, with identical effective inputs across paired comparisons. Full and partial sensitivity require 11 and 7 unique strategy configurations respectively before cross-map reuse, subject to verified equivalence.
+
+Design deterministic stable IDs, a requested-condition manifest and physical episode records with explicit source IDs and verified effective-input deduplication. Approved candidate equivalences: S5(E0)=S3, S7(E0)=S2, S3(C0)=S1, S1/S4/S6 across corruptions when effective inputs match, and nonzero-floor variants with no valid zero cells versus their un-floored equivalents. Test equivalence before enabling reuse; preserve requested metadata rather than copying it blindly from the physical source. S6 placeholder belief is non-operational. Reused results are not independent samples. Resolve the exact manifest schema, identity fields, ordering, compatibility/fingerprint rules and verification plan with the user before implementation. Small equivalence-validation episodes are permitted for testing; full batch execution, parallelism/resumability machinery and actual pilot runs belong to Step 6.10. Do not claim final episode counts until the manifest is constructed and validated.
+
+### Handoff and repository status
+
+GitHub repository: https://github.com/Josh-Abel/adaptive-uav-sar (main, read-only for the assistant). At handoff creation main's implementation_progress.md was still the Step 6.8.4 implementation revision (blob 59e75870f3d68bb989bc2502b09d413db36cbf02). This checkpoint uses the newer delivered Step 6.8.5 ZIP as its base, preserving all implementation history, and appends the actual validation closure. Verify local changes have been committed and pushed before using main as the authoritative source for the next coding task. The experimental design and technical docs delivered in Step 6.8.5 still need the user to install/commit them if not already done; historical status headings may lag this closure. No remote writes were performed.
+
+Current local regression command (Python >=3.10):
+
+```bash
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v
+```
+
+Next workflow: review sources and propose Step 6.9 substeps/decisions without coding; obtain approval; implement and validate one substep at a time. Update research documentation at each delivery, distinguish actual container tests from local user validation, and provide downloadable files with repository-relative destinations.

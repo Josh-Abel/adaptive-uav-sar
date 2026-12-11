@@ -402,8 +402,8 @@ Regional classification is a research-only way to distinguish important, ordinar
 | 6.8.1 | Fixed corruption configurations and reusable map preparation | Complete; 561 local tests passed |
 | 6.8.2 | Regional analysis | Complete; 577 local tests passed |
 | 6.8.3 | Deterministic target selection | Complete; 595 local tests passed |
-| 6.8.4 | Map information metrics and support diagnostics | Implemented; local integration validation pending |
-| 6.8.5 | Integration, diagnostic heatmaps and regression | Pending |
+| 6.8.4 | Map information metrics and support diagnostics | Complete; 613 local tests passed |
+| 6.8.5 | Integration, diagnostic heatmaps and regression | Implemented; local validation pending |
 
 ### Step 6.8.1 implementation
 
@@ -504,3 +504,49 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: confirm local validation, then 6.8.5 integration, actual diagnostic heatmaps, full target and map checks, and technical documentation updates. Context remains adequate; exact context utilization is unavailable.
+
+
+## Step 6.8.4 validation closure and Step 6.8.5 integration (2026-12-11)
+
+The user-provided regression_step6_8_4.txt reports 613 tests in 7.340 seconds, OK, including all 18 new map-metric tests. Step 6.8.4 is closed. The user also supplied the following numerical preparation results (rounded here to six decimals; reference entropy is 10.879213 bits and reference zero count is 6819 for all maps).
+
+| Corruption | TV | JSD (bits) | Corrupted entropy (bits) | Entropy change (bits) | Lost reference mass | Corrupted zeros | Regional Spearman |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| C0 | 0 | 0 | 10.879213 | 0 | 0 | 6819 | 1 |
+| C1 | .330803 | .130465 | 10.879213 | 0 | .028870 | 6819 | .857258 |
+| C2 | .719391 | .612463 | 10.879213 | 0 | .339608 | 6819 | .234193 |
+| C3 | .184927 | .041339 | 10.204093 | -.675120 | 0 | 6819 | .999194 |
+| C4 | .668222 | .454512 | 7.742862 | -3.136351 | 0 | 6819 | .995968 |
+| C5 | .140724 | .030371 | 10.801137 | -.078077 | 0 | 6819 | .999194 |
+| C6 | .281448 | .183295 | 10.356469 | -.522744 | .281448 | 7219 | .838285 |
+
+C2 and C4 have similar TV distances but differ sharply in support loss and rank correlation. C6 loses 28.1448% of reference mass despite a lower TV than C4. These observations motivate retaining multiple map metrics; they are not search performance findings.
+
+For the C6 T3a target (33,37), region 6 has 400 zero-probability cells before flooring. User-reported diagnostics:
+
+| Epsilon | Allocated mass | Valid zeros after | Cell probability after | Region mass after | Rank after |
+|---|---:|---:|---:|---:|---:|
+| 0 | 0 | 7219 | 0 | 0 | 16 |
+| .01 | .01 | 0 | .00000139 | .000554 | 16 |
+| .05 | .05 | 0 | .00000693 | .002770 | 16 |
+| .10 | .10 | 0 | .00001385 | .005541 | 16 |
+
+All nonzero floors restore support, but the initial regional rank remains unchanged in this example. Bayesian negative observations preserve exact zeros without flooring. Flooring enables a relative probability increase as unsuccessful searches downweight other cells, but whether it improves detection remains an experimental question. No protocol changes are made based on these preparation results.
+
+### Step 6.8.5 implementation
+
+New `adaptive_uav_sar/experiments/preparation_diagnostics.py` provides `prepare_diagnostics()` returning frozen `PreparationReport` objects. Prepare C0-C6 once per call, reuse existing region analysis, target selection and information/floor functions, and retain the prepared maps. Report records include all six scenario selections per map, including unavailable pairs. No simulated episodes, manifests, global IDs, matched-corruption expansion or deduplication. Selected target occurrence rows retain both selection and eligibility labels. Floor diagnostics use approved epsilon levels per selected occurrence: all four for T1/T3a/T3b, E0/E1 for T2/T4/T5. This is hypothetical analysis only; overlapping occurrences retain their respective measurements and no strategy-specific operational floor is assigned. Expected counts from the prior local run: 7 maps, 175 regions, 42 candidate-count rows, 63 selected occurrences, 192 floor rows.
+
+`export_diagnostics()` writes map_metrics.csv, regional_analysis.csv, candidate_counts.csv, selected_targets.csv, floor_diagnostics.csv, corruption_metadata.json and optionally seven PNG files, into a new directory. No overwrite; partial output can remain after failure. Metadata retains requested and actual settings. CSV preserves zeros and uses blank for None; eligibility labels are semicolon-separated. Plot panels use a shared linear color scale within each corruption, not a global scale. The first two panels show reference/corrupted classes with canonical IDs and region boundaries; six panels show target coordinates on the corrupted map, including explicitly unavailable combinations. Plus marks start and circles mark selected targets. Row/column geometry follows the existing partition. `docs/12-experiment-preparation.md` explains the pipeline, outputs and APIs in readable terms; `docs/README.md` links it and identifies earlier references to planned Step 6.8 functionality as superseded. Existing simulator and runner modules are unchanged.
+
+Validation: 14 new unittest methods (7 isolated report/export/plot tests and 7 real protocol integration tests). All seven isolated tests passed in the container, including actual PNG rendering using explicit small fixture data. Full discovery stops at the integration class setup due to missing adaptive_uav_sar.simulation; git ls-remote failed to resolve github.com. Prior experiment module files were hash-verified against main, no stubs used to substitute for actual simulation dependencies. The seven real integration tests are not executed, and the actual C0-C6 plots and new complete pipeline output have not been generated in this environment. Expected local full regression is 627 tests (613 + 14). Tests lock observed local candidate counts and rounded TV/lost mass, and check actual target and floor consistency. No remote writes. Existing research documents matched main hashes 500a0774dd60631d0b6bb6fbef991387df30fcd0 and 59e75870f3d68bb989bc2502b09d413db36cbf02 before updating. Technical docs are updated through a new dedicated page and index rather than rewriting all prior pages.
+
+Run locally from repository root:
+
+```bash
+MPLBACKEND=Agg python -m adaptive_uav_sar.experiments.preparation_diagnostics --output-dir results/step6_8_preparation
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_experiment_preparation.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_5.txt
+```
+
+Next: confirm full local regression and inspect actual diagnostic outputs, then close Step 6.8. Step 6.9 will address experiment manifest, matched targets, epsilon assignment and physical episode deduplication. Step 6.10 will handle batch execution. No pilot performance results yet.
