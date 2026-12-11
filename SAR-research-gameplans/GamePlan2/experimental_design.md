@@ -400,8 +400,8 @@ Regional classification is a research-only way to distinguish important, ordinar
 | Substep | Work | Status |
 |---|---|---|
 | 6.8.1 | Fixed corruption configurations and reusable map preparation | Complete; 561 local tests passed |
-| 6.8.2 | Regional analysis | Implemented; local integration validation pending |
-| 6.8.3 | Deterministic target selection | Pending |
+| 6.8.2 | Regional analysis | Complete; 577 local tests passed |
+| 6.8.3 | Deterministic target selection | Implemented; local integration validation pending |
 | 6.8.4 | Map information metrics and support diagnostics | Pending |
 | 6.8.5 | Integration, diagnostic heatmaps and regression | Pending |
 
@@ -442,3 +442,25 @@ python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression
 ```
 
 Next: validate locally, then implement 6.8.3 target eligibility, scenario predicates and deterministic percentile selection. Technical documentation updates remain grouped for 6.8.5.
+
+
+## Step 6.8.2 validation closure and Step 6.8.3 target selection (2026-12-11)
+
+The user-provided regression_step6_8_2.txt confirms 577 tests passed in 6.687 seconds, including all 16 regional analysis tests. Step 6.8.2 is closed.
+
+Step 6.8.3 adds `adaptive_uav_sar/experiments/target_selection.py`. The module reuses `analyze_regions()` and the immutable prepared maps. `enumerate_candidates(scenario, config)` returns eligible cells in row/column order, including cells with no matching labels. Eligibility requires physical target validity, UAV reachability, positive reference probability and a coordinate other than the start. All predicates use pre-floor probabilities. `eligibility_labels()` implements the six approved predicates in protocol order, retaining overlaps. `describe_target()` returns the diagnostics for an arbitrary eligible coordinate, raising ValueError for an ineligible coordinate. This is research-only; the generic runner remains unchanged.
+
+`select_scenario_targets(candidates, label)` calculates linear distance percentiles over all matching cells, equally weighted. For three or more candidates, process 10, 50, 90 in order, preferring unused regions, then minimum absolute deviation from the desired distance, then ascending row and column. Reuse a region only if no unused region remains. For one candidate use the 50th percentile; for two assign near/far by distance then coordinate, recording the actual linear 10th/90th percentile distances. Empty scenarios have a reason and shortfall of three. Shortfall is three minus the number selected. Diversity can cause actual distances to depart from percentile order; the requested percentile, actual distance and absolute deviation are retained.
+
+`select_targets(scenario, config)` returns all six `ScenarioSelection` records, including unavailable pairs. Each selection has a `TargetCandidate` containing coordinate, distance, both cell probabilities, regional mass/class/rank and all eligibility labels; the selection occurrence separately stores the scenario and percentile. The caller retains the corruption ID from the prepared-map dictionary. Overlapping coordinates remain separate occurrences until Step 6.9, where physical episode deduplication belongs. No matched expansion, floor metrics, manifest, simulations, or global IDs are added. `describe_target()` enumerates the map on each call for simplicity; bulk callers can reuse `enumerate_candidates()` to build a coordinate lookup if needed.
+
+Validation: 18 new unittest methods (13 isolated predicate/selection tests with small explicit region fixtures, 5 real-map integration tests). Both Python files compile. All 13 isolated tests passed in 0.009 seconds using the actual regional-analysis module from the previous delivery, whose blob hash matches main (d6a880fca088c1dc08157a1409dc1781545b4b9a). Full new-module discovery reran the 13 successfully but encountered a missing heatmap_corruption module during integration class setup. Git clone failed due to DNS. The five integration tests remain unexecuted; no assertion failure was observed in them. Full regression not rerun here. Expected local total: 595 (577 + 18). No actual C0-C6 selection counts or search results are claimed. No remote writes. Previous delivered research documents matched main hashes 60f90e83dcc941242b7cd012a9ee00e63b213fdc and 2da32b4d634c570ae713360886c423d48f1885fe before update.
+
+Run locally from repository root:
+
+```bash
+python -m unittest discover -s unittests -p 'test_target_selection.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_8_3.txt
+```
+
+Next: confirm local regression, then Step 6.8.4 map information metrics and floor diagnostics. Technical documentation and full diagnostic plots remain grouped for 6.8.5.

@@ -40,6 +40,34 @@ test_sweep_progress (test_base_strategy.TestBaseStrategy.test_sweep_progress) ..
 test_terminal_state (test_base_strategy.TestBaseStrategy.test_terminal_state) ... ok
 test_wrong_partition (test_base_strategy.TestBaseStrategy.test_wrong_partition) ... ok
 test_zero_mass_region (test_base_strategy.TestBaseStrategy.test_zero_mass_region) ... ok
+test_adaptive_update (test_belief_diagnostics.TestBeliefDiagnostics.test_adaptive_update) ... ok
+test_coincident_events (test_belief_diagnostics.TestBeliefDiagnostics.test_coincident_events) ... ok
+test_defaults (test_belief_diagnostics.TestBeliefDiagnostics.test_defaults) ... ok
+test_empty_region (test_belief_diagnostics.TestBeliefDiagnostics.test_empty_region) ... ok
+test_entropy_nonuniform (test_belief_diagnostics.TestBeliefDiagnostics.test_entropy_nonuniform) ... ok
+test_entropy_point (test_belief_diagnostics.TestBeliefDiagnostics.test_entropy_point) ... ok
+test_entropy_uniform (test_belief_diagnostics.TestBeliefDiagnostics.test_entropy_uniform) ... ok
+test_entropy_without_checkpoints (test_belief_diagnostics.TestBeliefDiagnostics.test_entropy_without_checkpoints) ... ok
+test_final_required (test_belief_diagnostics.TestBeliefDiagnostics.test_final_required) ... ok
+test_floor (test_belief_diagnostics.TestBeliefDiagnostics.test_floor) ... ok
+test_frozen_record (test_belief_diagnostics.TestBeliefDiagnostics.test_frozen_record) ... ok
+test_inaccessible_rank (test_belief_diagnostics.TestBeliefDiagnostics.test_inaccessible_rank) ... ok
+test_initial (test_belief_diagnostics.TestBeliefDiagnostics.test_initial) ... ok
+test_invalid_flags (test_belief_diagnostics.TestBeliefDiagnostics.test_invalid_flags) ... ok
+test_logging_independence (test_belief_diagnostics.TestBeliefDiagnostics.test_logging_independence) ... ok
+test_no_interval_checkpoints (test_belief_diagnostics.TestBeliefDiagnostics.test_no_interval_checkpoints) ... ok
+test_no_materialization (test_belief_diagnostics.TestBeliefDiagnostics.test_no_materialization) ... ok
+test_rank_exact (test_belief_diagnostics.TestBeliefDiagnostics.test_rank_exact) ... ok
+test_rank_ties (test_belief_diagnostics.TestBeliefDiagnostics.test_rank_ties) ... ok
+test_rectangular (test_belief_diagnostics.TestBeliefDiagnostics.test_rectangular) ... ok
+test_result_tuple (test_belief_diagnostics.TestBeliefDiagnostics.test_result_tuple) ... ok
+test_zero_support (test_belief_diagnostics.TestBeliefDiagnostics.test_zero_support) ... ok
+test_fixed (test_belief_diagnostics.TestCheckpointIntegration.test_fixed) ... ok
+test_impossible_observation (test_belief_diagnostics.TestCheckpointIntegration.test_impossible_observation) ... ok
+test_mission_invariance (test_belief_diagnostics.TestCheckpointIntegration.test_mission_invariance) ... ok
+test_partial_sweep (test_belief_diagnostics.TestCheckpointIntegration.test_partial_sweep) ... ok
+test_s6 (test_belief_diagnostics.TestCheckpointIntegration.test_s6) ... ok
+test_start_detection (test_belief_diagnostics.TestCheckpointIntegration.test_start_detection) ... ok
 test_final_budget_observation (test_belief_integration.TestBeliefIntegration.test_final_budget_observation) ... ok
 test_fixed_prior (test_belief_integration.TestBeliefIntegration.test_fixed_prior) ... ok
 test_floor_once (test_belief_integration.TestBeliefIntegration.test_floor_once) ... ok
@@ -108,6 +136,20 @@ test_no_progress_guard (test_conventional_coverage.TestConventionalCoverageInteg
 test_obstacle_accessibility (test_conventional_coverage.TestConventionalCoverageIntegration.test_obstacle_accessibility) ... ok
 test_physical_prior_independence (test_conventional_coverage.TestConventionalCoverageIntegration.test_physical_prior_independence) ... ok
 test_transit_detection (test_conventional_coverage.TestConventionalCoverageIntegration.test_transit_detection) ... ok
+test_approved_configurations (test_corruption_configs.TestCorruptionConfigs.test_approved_configurations) ... ok
+test_family_settings (test_corruption_configs.TestCorruptionConfigs.test_family_settings) ... ok
+test_immutable_configuration (test_corruption_configs.TestCorruptionConfigs.test_immutable_configuration) ... ok
+test_simulation_config (test_corruption_configs.TestCorruptionConfigs.test_simulation_config) ... ok
+test_confidence_support (test_corruption_configs.TestPreparedCorruptions.test_confidence_support) ... ok
+test_determinism (test_corruption_configs.TestPreparedCorruptions.test_determinism) ... ok
+test_identity (test_corruption_configs.TestPreparedCorruptions.test_identity) ... ok
+test_immutable_maps_and_metadata (test_corruption_configs.TestPreparedCorruptions.test_immutable_maps_and_metadata) ... ok
+test_map_invariants (test_corruption_configs.TestPreparedCorruptions.test_map_invariants) ... ok
+test_order_and_reference (test_corruption_configs.TestPreparedCorruptions.test_order_and_reference) ... ok
+test_pre_floor_metadata (test_corruption_configs.TestPreparedCorruptions.test_pre_floor_metadata) ... ok
+test_preparation_once_per_map (test_corruption_configs.TestPreparedCorruptions.test_preparation_once_per_map) ... ok
+test_weighting_support (test_corruption_configs.TestPreparedCorruptions.test_weighting_support) ... ok
+test_wrap_metadata (test_corruption_configs.TestPreparedCorruptions.test_wrap_metadata) ... ok
 test_cancellation (test_detection_model.DetectionTests.test_cancellation) ... ok
 test_example (test_detection_model.DetectionTests.test_example) ... ok
 test_impossible_atomic (test_detection_model.DetectionTests.test_impossible_atomic) ... ok
@@ -116,6 +158,68 @@ test_random_equivalence_and_regions (test_detection_model.DetectionTests.test_ra
 test_rescale (test_detection_model.DetectionTests.test_rescale) ... ok
 test_sensor (test_detection_model.DetectionTests.test_sensor) ... ok
 test_validation_and_copy (test_detection_model.DetectionTests.test_validation_and_copy) ... ok
+test_all_strategies_and_corruptions (test_experiment_exports.TestExportIntegration.test_all_strategies_and_corruptions) ... ok
+test_cli_conflicting_flags (test_experiment_exports.TestExportIntegration.test_cli_conflicting_flags) ... usage: runner [-h] [--size SIZE] [--truth-npy TRUTH_NPY]
+              [--target-valid-mask-npy TARGET_VALID_MASK_NPY]
+              [--uav-traversable-mask-npy UAV_TRAVERSABLE_MASK_NPY]
+              [--invalid-cells-as-obstacles]
+              [--strategies STRATEGIES [STRATEGIES ...]]
+              [--corruption {spatial_displacement,incorrect_confidence,incorrect_relative_weighting}]
+              [--alpha ALPHA] [--mode MODE] [--weighting-m WEIGHTING_M]
+              [--weighting-k WEIGHTING_K] [--confidence-include-zero-cells]
+              [--regions REGIONS] [--budget BUDGET] [--pd PD]
+              [--target-seed TARGET_SEED] [--target-position ROW COL]
+              [--corruption-seed CORRUPTION_SEED] [--sensor-seed SENSOR_SEED]
+              [--floor-epsilon FLOOR_EPSILON] [--no-transit-sensing]
+              [--no-transit-updates] [--no-sweep-snapshots]
+              [--snapshot-interval SNAPSHOT_INTERVAL]
+              [--no-belief-checkpoints] [--log-belief-entropy]
+              [--export-histories] [--output-dir OUTPUT_DIR]
+              [--plots {overview,belief-evolution,diagnostics,comparison,animation,all} [{overview,belief-evolution,diagnostics,comparison,animation,all} ...]]
+              [--animation-frames ANIMATION_FRAMES]
+              [--animation-fps ANIMATION_FPS] [--animation-format {gif,mp4}]
+runner: error: --log-belief-entropy requires belief checkpoints
+ok
+test_cli_disabled_checkpoints (test_experiment_exports.TestExportIntegration.test_cli_disabled_checkpoints) ... ok
+test_cli_real_export (test_experiment_exports.TestExportIntegration.test_cli_real_export) ... ok
+test_cli_requires_output (test_experiment_exports.TestExportIntegration.test_cli_requires_output) ... usage: runner [-h] [--size SIZE] [--truth-npy TRUTH_NPY]
+              [--target-valid-mask-npy TARGET_VALID_MASK_NPY]
+              [--uav-traversable-mask-npy UAV_TRAVERSABLE_MASK_NPY]
+              [--invalid-cells-as-obstacles]
+              [--strategies STRATEGIES [STRATEGIES ...]]
+              [--corruption {spatial_displacement,incorrect_confidence,incorrect_relative_weighting}]
+              [--alpha ALPHA] [--mode MODE] [--weighting-m WEIGHTING_M]
+              [--weighting-k WEIGHTING_K] [--confidence-include-zero-cells]
+              [--regions REGIONS] [--budget BUDGET] [--pd PD]
+              [--target-seed TARGET_SEED] [--target-position ROW COL]
+              [--corruption-seed CORRUPTION_SEED] [--sensor-seed SENSOR_SEED]
+              [--floor-epsilon FLOOR_EPSILON] [--no-transit-sensing]
+              [--no-transit-updates] [--no-sweep-snapshots]
+              [--snapshot-interval SNAPSHOT_INTERVAL]
+              [--no-belief-checkpoints] [--log-belief-entropy]
+              [--export-histories] [--output-dir OUTPUT_DIR]
+              [--plots {overview,belief-evolution,diagnostics,comparison,animation,all} [{overview,belief-evolution,diagnostics,comparison,animation,all} ...]]
+              [--animation-frames ANIMATION_FRAMES]
+              [--animation-fps ANIMATION_FPS] [--animation-format {gif,mp4}]
+runner: error: --export-histories requires --output-dir
+ok
+test_default_files (test_experiment_exports.TestExportIntegration.test_default_files) ... ok
+test_existing_directory (test_experiment_exports.TestExportIntegration.test_existing_directory) ... ok
+test_failure_classes (test_experiment_exports.TestExportIntegration.test_failure_classes) ... ok
+test_invalid_export_flag (test_experiment_exports.TestExportIntegration.test_invalid_export_flag) ... ok
+test_logging_combinations (test_experiment_exports.TestExportIntegration.test_logging_combinations) ... ok
+test_no_reexecution_or_materialization (test_experiment_exports.TestExportIntegration.test_no_reexecution_or_materialization) ... ok
+test_prepared_reuse (test_experiment_exports.TestExportIntegration.test_prepared_reuse) ... ok
+test_belief_rows (test_experiment_exports.TestHistorySerialization.test_belief_rows) ... ok
+test_belief_schema (test_experiment_exports.TestHistorySerialization.test_belief_schema) ... ok
+test_empty_histories (test_experiment_exports.TestHistorySerialization.test_empty_histories) ... ok
+test_no_mutation (test_experiment_exports.TestHistorySerialization.test_no_mutation) ... ok
+test_no_overwrite (test_experiment_exports.TestHistorySerialization.test_no_overwrite) ... ok
+test_null_zero_bool (test_experiment_exports.TestHistorySerialization.test_null_zero_bool) ... ok
+test_region_rows (test_experiment_exports.TestHistorySerialization.test_region_rows) ... ok
+test_region_schema (test_experiment_exports.TestHistorySerialization.test_region_schema) ... ok
+test_round_trip (test_experiment_exports.TestHistorySerialization.test_round_trip) ... ok
+test_s6_operational_flag (test_experiment_exports.TestHistorySerialization.test_s6_operational_flag) ... ok
 test_cycles (test_fixed_rank.TestFixedRankedStrategy.test_cycles) ... ok
 test_distance_tie (test_fixed_rank.TestFixedRankedStrategy.test_distance_tie) ... ok
 test_floor_adjusted_ranking (test_fixed_rank.TestFixedRankedStrategy.test_floor_adjusted_ranking) ... ok
@@ -272,6 +376,48 @@ test_preprocessing_order (test_probability_support.ProbabilitySupportTests.test_
 test_random_mass_conservation (test_probability_support.ProbabilitySupportTests.test_random_mass_conservation) ... ok
 test_tiny_positive (test_probability_support.ProbabilitySupportTests.test_tiny_positive) ... ok
 test_validation (test_probability_support.ProbabilitySupportTests.test_validation) ... ok
+test_alternative_obstacle_entry (test_recovery_metrics.TestRecoveryIntegration.test_alternative_obstacle_entry) ... ok
+test_exact_transit_budget (test_recovery_metrics.TestRecoveryIntegration.test_exact_transit_budget) ... ok
+test_impossible_observation_at_entry (test_recovery_metrics.TestRecoveryIntegration.test_impossible_observation_at_entry) ... ok
+test_initial_transit_hit (test_recovery_metrics.TestRecoveryIntegration.test_initial_transit_hit) ... ok
+test_no_progress_rejected_selection (test_recovery_metrics.TestRecoveryIntegration.test_no_progress_rejected_selection) ... ok
+test_route_failure (test_recovery_metrics.TestRecoveryIntegration.test_route_failure) ... ok
+test_runner_scalar_export (test_recovery_metrics.TestRecoveryIntegration.test_runner_scalar_export) ... ok
+test_start_hit_at_entry (test_recovery_metrics.TestRecoveryIntegration.test_start_hit_at_entry) ... ok
+test_sweep_completion_at_hit (test_recovery_metrics.TestRecoveryIntegration.test_sweep_completion_at_hit) ... ok
+test_sweep_route_failure (test_recovery_metrics.TestRecoveryIntegration.test_sweep_route_failure) ... ok
+test_transit_budget (test_recovery_metrics.TestRecoveryIntegration.test_transit_budget) ... ok
+test_unreachable_target (test_recovery_metrics.TestRecoveryIntegration.test_unreachable_target) ... ok
+test_visit_consistency (test_recovery_metrics.TestRecoveryIntegration.test_visit_consistency) ... ok
+test_abnormal_precedence (test_recovery_metrics.TestRecoveryMetrics.test_abnormal_precedence) ... ok
+test_cell_coverage_failure (test_recovery_metrics.TestRecoveryMetrics.test_cell_coverage_failure) ... ok
+test_disabled_regional_checkpoint_metrics (test_recovery_metrics.TestRecoveryMetrics.test_disabled_regional_checkpoint_metrics) ... ok
+test_initial_occupancy (test_recovery_metrics.TestRecoveryMetrics.test_initial_occupancy) ... ok
+test_no_events (test_recovery_metrics.TestRecoveryMetrics.test_no_events) ... ok
+test_region_coverage_failure (test_recovery_metrics.TestRecoveryMetrics.test_region_coverage_failure) ... ok
+test_regional_checkpoint_metrics (test_recovery_metrics.TestRecoveryMetrics.test_regional_checkpoint_metrics) ... ok
+test_repeated_observations (test_recovery_metrics.TestRecoveryMetrics.test_repeated_observations) ... ok
+test_repeated_target_selections (test_recovery_metrics.TestRecoveryMetrics.test_repeated_target_selections) ... ok
+test_selection_without_entry (test_recovery_metrics.TestRecoveryMetrics.test_selection_without_entry) ... ok
+test_sensor_failure (test_recovery_metrics.TestRecoveryMetrics.test_sensor_failure) ... ok
+test_summary_json (test_recovery_metrics.TestRecoveryMetrics.test_summary_json) ... ok
+test_sweep_detour_entry (test_recovery_metrics.TestRecoveryMetrics.test_sweep_detour_entry) ... ok
+test_target_movement_not_observation (test_recovery_metrics.TestRecoveryMetrics.test_target_movement_not_observation) ... ok
+test_target_region_rectangular (test_recovery_metrics.TestRecoveryMetrics.test_target_region_rectangular) ... ok
+test_transit_entry_without_selection (test_recovery_metrics.TestRecoveryMetrics.test_transit_entry_without_selection) ... ok
+test_entry_and_completion (test_recovery_metrics.TestRegionHistory.test_entry_and_completion) ... ok
+test_entry_validation (test_recovery_metrics.TestRegionHistory.test_entry_validation) ... ok
+test_final_hook_idempotent (test_recovery_metrics.TestRegionHistory.test_final_hook_idempotent) ... ok
+test_frozen_record_and_container (test_recovery_metrics.TestRegionHistory.test_frozen_record_and_container) ... ok
+test_interrupted_sweep (test_recovery_metrics.TestRegionHistory.test_interrupted_sweep) ... ok
+test_interrupted_transit (test_recovery_metrics.TestRegionHistory.test_interrupted_transit) ... ok
+test_logging_disabled (test_recovery_metrics.TestRegionHistory.test_logging_disabled) ... ok
+test_mass_after_floor (test_recovery_metrics.TestRegionHistory.test_mass_after_floor) ... ok
+test_missing_entry_hook (test_recovery_metrics.TestRegionHistory.test_missing_entry_hook) ... ok
+test_readonly_capture_without_final_hook (test_recovery_metrics.TestRegionHistory.test_readonly_capture_without_final_hook) ... ok
+test_revisits (test_recovery_metrics.TestRegionHistory.test_revisits) ... ok
+test_selection (test_recovery_metrics.TestRegionHistory.test_selection) ... ok
+test_selection_mass_before_update (test_recovery_metrics.TestRegionHistory.test_selection_mass_before_update) ... ok
 test_blocked_entry (test_region_sweep.TestObstacleSweep.test_blocked_entry) ... ok
 test_detour_covers_future_cells (test_region_sweep.TestObstacleSweep.test_detour_covers_future_cells) ... ok
 test_detour_outside_region (test_region_sweep.TestObstacleSweep.test_detour_outside_region) ... ok
@@ -305,6 +451,22 @@ test_transit_then_sweep (test_region_sweep.TestRegionSweep.test_transit_then_swe
 test_unequal_region_mass (test_region_sweep.TestRegionSweep.test_unequal_region_mass) ... ok
 test_uneven_partition (test_region_sweep.TestRegionSweep.test_uneven_partition) ... ok
 test_wrong_entry (test_region_sweep.TestRegionSweep.test_wrong_entry) ... ok
+test_accessibility (test_regional_analysis.TestRegionClassification.test_accessibility) ... ok
+test_group_sizes (test_regional_analysis.TestRegionClassification.test_group_sizes) ... ok
+test_input_unchanged (test_regional_analysis.TestRegionClassification.test_input_unchanged) ... ok
+test_invalid (test_regional_analysis.TestRegionClassification.test_invalid) ... ok
+test_no_accessible (test_regional_analysis.TestRegionClassification.test_no_accessible) ... ok
+test_ties (test_regional_analysis.TestRegionClassification.test_ties) ... ok
+test_tiny_positive (test_regional_analysis.TestRegionClassification.test_tiny_positive) ... ok
+test_zero_only (test_regional_analysis.TestRegionClassification.test_zero_only) ... ok
+test_all_seven_maps (test_regional_analysis.TestRegionalIntegration.test_all_seven_maps) ... ok
+test_config_compatibility (test_regional_analysis.TestRegionalIntegration.test_config_compatibility) ... ok
+test_identity_and_ranks (test_regional_analysis.TestRegionalIntegration.test_identity_and_ranks) ... ok
+test_independent_classifications (test_regional_analysis.TestRegionalIntegration.test_independent_classifications) ... ok
+test_invalid_but_reachable (test_regional_analysis.TestRegionalIntegration.test_invalid_but_reachable) ... ok
+test_no_floor_or_mutation (test_regional_analysis.TestRegionalIntegration.test_no_floor_or_mutation) ... ok
+test_uneven_geometry (test_regional_analysis.TestRegionalIntegration.test_uneven_geometry) ... ok
+test_unreachable_mass_and_rank (test_regional_analysis.TestRegionalIntegration.test_unreachable_mass_and_rank) ... ok
 test_belief_metrics (test_results.TestResults.test_belief_metrics) ... ok
 test_budget_residual (test_results.TestResults.test_budget_residual) ... ok
 test_coverage (test_results.TestResults.test_coverage) ... ok
@@ -471,8 +633,35 @@ test_region_revisits (test_state.TestSimulationState.test_region_revisits) ... o
 test_snapshot_independence (test_state.TestSimulationState.test_snapshot_independence) ... ok
 test_sweep_snapshots (test_state.TestSimulationState.test_sweep_snapshots) ... ok
 test_zero_prior_target_allowed (test_state.TestSimulationState.test_zero_prior_target_allowed) ... ok
+test_all_maps (test_target_selection.TestTargetIntegration.test_all_maps) ... ok
+test_identity (test_target_selection.TestTargetIntegration.test_identity) ... ok
+test_masks_and_start (test_target_selection.TestTargetIntegration.test_masks_and_start) ... ok
+test_matched_coordinate (test_target_selection.TestTargetIntegration.test_matched_coordinate) ... ok
+test_repeated_selection (test_target_selection.TestTargetIntegration.test_repeated_selection) ... ok
+test_determinism (test_target_selection.TestTargetSelection.test_determinism) ... ok
+test_diversity (test_target_selection.TestTargetSelection.test_diversity) ... ok
+test_empty (test_target_selection.TestTargetSelection.test_empty) ... ok
+test_filter_and_overlap (test_target_selection.TestTargetSelection.test_filter_and_overlap) ... ok
+test_invalid_input (test_target_selection.TestTargetSelection.test_invalid_input) ... ok
+test_linear_quantiles (test_target_selection.TestTargetSelection.test_linear_quantiles) ... ok
+test_low_scenarios (test_target_selection.TestTargetSelection.test_low_scenarios) ... ok
+test_no_label (test_target_selection.TestTargetSelection.test_no_label) ... ok
+test_overlapping_labels (test_target_selection.TestTargetSelection.test_overlapping_labels) ... ok
+test_single (test_target_selection.TestTargetSelection.test_single) ... ok
+test_support_loss (test_target_selection.TestTargetSelection.test_support_loss) ... ok
+test_t2_boundary (test_target_selection.TestTargetSelection.test_t2_boundary) ... ok
+test_two (test_target_selection.TestTargetSelection.test_two) ... ok
 
 ----------------------------------------------------------------------
-Ran 455 tests in 6.745s
+Ran 595 tests in 7.277s
 
 OK
+Target: (4, 4) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
+Strategy   Termination                 Distance      Obs   Sweeps   Coverage
+S6         detected                        0.00        1        0      1.56%
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpsbbwvpf7/trial
+Target: (7, 7) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
+Strategy   Termination                 Distance      Obs   Sweeps   Coverage
+S3         budget_exhausted               15.00       16        0     20.31%
+S6         budget_exhausted               14.66       14        0     20.31%
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpp_4xg8rh/trial
