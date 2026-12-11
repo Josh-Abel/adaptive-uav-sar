@@ -750,3 +750,60 @@ The expected overall pilot reduction is 15,726 / 22,380 (70.27%). These are arit
 For every applied rule, run a deterministic representative pair through the production runner with compact logging. Repeat both conditions with a very large snapshot interval to obtain full initial and final posterior arrays. Compare all result dataclass fields and summary scalars except the original strategy label and requested floor parameter. Verify the diagnostic runs against the compact runs, ignoring only the intentional snapshot configuration/history difference. This checks actual initial and final beliefs, motion and observation histories, region visits, belief checkpoints, termination, update count, and recovery metrics. Prefer a genuinely corrupted map for R2/R3. R8, if applied, receives witnesses for each policy and positive epsilon actually merged. Separate tiny real-run integration tests cover both R8 policies and all nonzero epsilons on a full-support map and reject a zero-free renormalization mismatch. Real-map integration tests also reject changes in target, seed, sensor, policy, budget and support correction. These checks are representative behavior tests, supplemented by exact input equality for every merged condition; they are not an exhaustive rerun of all requested episodes.
 
 The planner must not publish a plan if a required witness fails. The expected pilot verification command executes 28 validation-only simulations (seven rules, four runs each), not included in the pilot dataset. `EpisodePlan` stores direct `EpisodeAssignment` links, `PhysicalEpisode` source requests and effective inputs, per-rule witness records and savings, and the compatibility ID. All records are immutable. `source_request_id` identifies the canonical named condition's deterministically chosen analysis row. The manifest and physical execution table will be exported in 6.9.5; the batch runner remains deferred to 6.10. No existing performance results are reused merely because a plan exists.
+
+## Step 6.9.5: Export the verified experiment plan
+
+The local Step 6.9.4 CLI confirmed 22,380 requests, 11,109 named conditions and 6,654 unique physical episodes. All seven applicable rules passed, with one representative witness each and zero exact-input mismatches retained; R8 was not applicable. There were 28 verification-only simulations, not pilot observations. The full regression passed 700 tests in 22.656 seconds.
+
+The manifest exporter takes the existing experiment matrix, verified episode plan and preparation reports. It checks that their experiment identities, request links, canonical sources, counts and rule evidence agree. It rebuilds the request matrix from the reports to reject stale preparation inputs; it does not regenerate maps or execute episodes. The CLI prepares maps and performs the existing representative equivalence checks before invoking the exporter. A new output directory is required; failed writes remove the newly created partial directory. Exports use stable ordering and explicit CSV headers, including for empty tables. No results are marked completed.
+
+| File | Contents | Pilot rows |
+|---|---|---:|
+| experiment_config.json | Protocol, experiment and compatibility IDs, settings, seeds, strategy rules, map fingerprints and diagnostics, SHA-256 checksums of other eight files | One object |
+| target_registry.csv | Unique coordinate IDs and zero-based row/column | 45 |
+| target_provenance.csv | Selection map, label, percentile, distance and pre-floor diagnostics | 63 |
+| matched_targets.csv | Actual pre-floor eligibility, union epsilon grid and target diagnostics under each map | 315 |
+| manifest.csv | Each requested analysis condition, requested map/label/strategy/epsilon/seed, pre-floor diagnostics and direct source episode/request IDs | 22380 |
+| episode_plan.csv | Canonical execution conditions, effective input fingerprints, request count and planned status | 6654 |
+| skipped_scenarios.csv | Original Group A unavailable scenarios or unfilled selection slots and reasons | 21 |
+| equivalence_report.json | Rule-specific savings, exact mismatch counts and representative witness conditions | One object |
+| workload_summary.json | Counts, per-seed and per-rule savings, explicitly projected other scopes | One object |
+
+The manifest never substitutes a source episode's corruption or strategy metadata for the requested condition. It uses semicolon-separated lists in CSV, empty cells for absent eligibility or percentile, and the explicit `unlabeled` requested label for B/C conditions with no scenario. `planned_reuse=True` means a request refers to another canonical source, not that a result exists. `source_episode_id` always points directly to an episode row. The canonical row carries no reuse rules. The runner must join actual results using the physical episode ID and reconstruct request-specific metadata during analysis rather than blindly copying source summary rows. Shared results must not be counted as independent replicates.
+
+The configuration includes strict JSON (nonfinite diagnostics are represented by strings) and content digests for the eight companion files. These are integrity checks, not a signature or proof of verification. Export consumes a trusted in-memory plan from the verified builder and performs structural consistency checks, not a new equivalence proof. Phase 6.10 must check the current compatibility ID and artifact integrity before execution. Prepared maps are reproducibly regenerated and compared with their stored fingerprints; raw map arrays are not exported in this step. Runtime and storage estimates remain null until pilot measurements. Controlled and extended counts are projections, not separately verified execution plans. No batch execution, resumption, scheduling, or performance analysis is implemented here.
+
+## Step 6.9.6: Final integration and manifest audit
+
+Step 6.9.5 is locally validated: `regression_step6_9_5.txt` reports 711 passing tests in 30.803 seconds, including all eleven manifest tests. The local CLI exported nine files, 22,380 analysis requests and 6,654 planned physical episodes after 28 verification-only simulations. The supplied `phase6_pilot_manifest.zip` was independently inspected using Python's standard library, without running the simulator or modifying the archive. macOS ZIP metadata was ignored.
+
+The audit passed 18 checks: nine intended files and eight SHA-256 checksums; six CSV row counts; primary key uniqueness; full map-target Cartesian product; coordinate identity; direct request links and canonical sources; no cross-target or cross-seed reuse; exact episode request counts; planned status and reuse flags; request diagnostics; provenance eligibility; complete group expansion and label-specific epsilon rules; numeric epsilon mapping; unavailable scenario accounting; group and named-condition counts; per-seed counts; rule evidence and savings; and consistent experiment and compatibility IDs. The audit reconstructed the expected request set from the exported target tables and strategy rules and compared it with every manifest row. Unlabeled requests are explicitly encoded as `unlabeled` while empty eligibility lists remain empty.
+
+| Pilot metric | Verified count |
+|---|---:|
+| Physical targets | 45 |
+| Original selections | 63 |
+| Matched map-target pairs | 315 |
+| Unavailable Group A scenarios | 21 |
+| Group A requests | 2097 |
+| Group B requests | 11649 |
+| Group C requests | 8634 |
+| Total requests | 22380 |
+| Named conditions | 11109 |
+| Planned physical episodes | 6654 |
+| Physical episodes per seed | 2218 |
+| Eliminated requests | 15726 |
+| Validation-only runs in exported plan | 28 |
+| Completed pilot episodes | 0 |
+
+The exported CSV/JSON files total 15,175,352 bytes (about 15.18 MB), excluding ZIP metadata. This is planning-artifact size, not simulation-result storage. Each physical episode serves between 2 and 17 analysis requests; the average is approximately 3.36. Canonical physical episode counts by strategy are S1=135, S2=945, S3=810, S4=135, S5=2247, S6=135, S7=2247. These counts describe canonical executions, not requested strategy sample sizes. The 70.27% reduction is in execution count, not measured elapsed time. Controlled and extended scopes remain projections (66,540 and 221,800 episodes).
+
+Verified local identifiers:
+
+- Experiment: `exp_295946fda1057eda8627c1c89cd3321fb364cf64c13835576e26a5abab349b75`
+- Protocol: `protocol_f86645d70d1e37731158b6c88f93a3f1bed81087e7380360475a39c954e1b983`
+- Compatibility: `compat_059e64227b60014c656235a5868151147afad08f846b0fb589b217134a9e703a`
+
+The audit establishes exported structural consistency and checksums, not a new independent simulation-equivalence proof or regeneration of map fingerprints. Runtime equivalence evidence comes from the user's local Step 6.9.4/6.9.5 runs. Checksums are not authentication. No new simulator code or tests were needed for this documentation-only closure; the 711-test baseline remains unchanged. No pilot performance results exist.
+
+Step 6.9 is complete. Step 6.10 should begin by discussing batch execution design: input/schema/checksum and compatibility validation, regenerated map and effective-input checks, canonical episode execution, compact durable results, failure handling, resume semantics, parallelism, and measured pilot runtime/storage. Keep the manifest immutable, preserve requested metadata when joining results, and never treat aliases as independent observations. Do not begin the full pilot before the batch runner is validated.

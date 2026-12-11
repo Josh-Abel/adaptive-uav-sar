@@ -1165,3 +1165,54 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 Next: validate the real plan output and complete regression, then Step 6.9.5 manifest and workload exports. Do not start the pilot or claim detection performance during this step. Step 6.10 owns full batch execution.
+
+## Step 6.9.4 local closure and Step 6.9.5 manifest generation
+
+The supplied `regression_step6_9_4.txt` confirms 700 passing tests in 22.656 seconds. The local CLI reports 22,380 requests, 11,109 named conditions, 6,654 physical episodes and 28 validation-only executions. R1-R7 passed with savings 11271, 945, 945, 810, 810, 810 and 135 respectively; R8 is not applicable. Zero exact mismatches were retained. Experiment ID: `exp_295946fda1057eda8627c1c89cd3321fb364cf64c13835576e26a5abab349b75`. Local compatibility ID: `compat_059e64227b60014c656235a5868151147afad08f846b0fb589b217134a9e703a`. Step 6.9.4 is closed; no pilot episodes have run.
+
+Added `adaptive_uav_sar/experiments/manifest.py` and `unittests/test_manifest.py`. Export nine approved files from a trusted verified plan, with explicit headers, deterministic rows, direct foreign keys, canonical versus requested metadata, per-rule evidence, configuration and array fingerprints, checksums, and planned status. Validate links and accounting before writing; rebuild matrix from reports to reject stale inputs. No overwrite; remove partial new directory if writing fails. Controlled/extended workload counts are projections; runtime and storage estimates remain null. See experimental_design.md for schemas and future runner requirements. No existing Python modules modified.
+
+Read-only main tree `903d14c261cabbc0e5ace8ba207d2a38b4f9880f` contains Step 6.9.4. Local copies of the four experiment dependencies, runner and both research documents match remote Git blob hashes. No remote writes. Ten fixture-based tests passed in 0.861 seconds; they use the existing synthetic regional and effective-input fixtures and synthetic witness records solely to test serialization, not physical equivalence. One real-map integration test is authored but its setup failed here because the reconstructed package lacks map_metrics.py and the full preparation stack. Full real export and regression pending locally. Expected regression count 711 (700 + 11). No simulations were run by the new tests in this environment.
+
+```bash
+python -m unittest discover -s unittests -p 'test_manifest.py' -v
+python -m adaptive_uav_sar.experiments.manifest --seed-schedule pilot --output-dir results/phase6_pilot_manifest
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_9_5.txt
+```
+
+Next: validate actual nine-file export and regression; Step 6.9.6 final integrated manifest checks, documentation and handoff to Step 6.10. Do not run the pilot yet.
+
+## Step 6.9.6: Final integration and manifest audit
+
+Step 6.9.5 is locally validated: `regression_step6_9_5.txt` reports 711 passing tests in 30.803 seconds, including all eleven manifest tests. The local CLI exported nine files, 22,380 analysis requests and 6,654 planned physical episodes after 28 verification-only simulations. The supplied `phase6_pilot_manifest.zip` was independently inspected using Python's standard library, without running the simulator or modifying the archive. macOS ZIP metadata was ignored.
+
+The audit passed 18 checks: nine intended files and eight SHA-256 checksums; six CSV row counts; primary key uniqueness; full map-target Cartesian product; coordinate identity; direct request links and canonical sources; no cross-target or cross-seed reuse; exact episode request counts; planned status and reuse flags; request diagnostics; provenance eligibility; complete group expansion and label-specific epsilon rules; numeric epsilon mapping; unavailable scenario accounting; group and named-condition counts; per-seed counts; rule evidence and savings; and consistent experiment and compatibility IDs. The audit reconstructed the expected request set from the exported target tables and strategy rules and compared it with every manifest row. Unlabeled requests are explicitly encoded as `unlabeled` while empty eligibility lists remain empty.
+
+| Pilot metric | Verified count |
+|---|---:|
+| Physical targets | 45 |
+| Original selections | 63 |
+| Matched map-target pairs | 315 |
+| Unavailable Group A scenarios | 21 |
+| Group A requests | 2097 |
+| Group B requests | 11649 |
+| Group C requests | 8634 |
+| Total requests | 22380 |
+| Named conditions | 11109 |
+| Planned physical episodes | 6654 |
+| Physical episodes per seed | 2218 |
+| Eliminated requests | 15726 |
+| Validation-only runs in exported plan | 28 |
+| Completed pilot episodes | 0 |
+
+The exported CSV/JSON files total 15,175,352 bytes (about 15.18 MB), excluding ZIP metadata. This is planning-artifact size, not simulation-result storage. Each physical episode serves between 2 and 17 analysis requests; the average is approximately 3.36. Canonical physical episode counts by strategy are S1=135, S2=945, S3=810, S4=135, S5=2247, S6=135, S7=2247. These counts describe canonical executions, not requested strategy sample sizes. The 70.27% reduction is in execution count, not measured elapsed time. Controlled and extended scopes remain projections (66,540 and 221,800 episodes).
+
+Verified local identifiers:
+
+- Experiment: `exp_295946fda1057eda8627c1c89cd3321fb364cf64c13835576e26a5abab349b75`
+- Protocol: `protocol_f86645d70d1e37731158b6c88f93a3f1bed81087e7380360475a39c954e1b983`
+- Compatibility: `compat_059e64227b60014c656235a5868151147afad08f846b0fb589b217134a9e703a`
+
+The audit establishes exported structural consistency and checksums, not a new independent simulation-equivalence proof or regeneration of map fingerprints. Runtime equivalence evidence comes from the user's local Step 6.9.4/6.9.5 runs. Checksums are not authentication. No new simulator code or tests were needed for this documentation-only closure; the 711-test baseline remains unchanged. No pilot performance results exist.
+
+Step 6.9 is complete. Step 6.10 should begin by discussing batch execution design: input/schema/checksum and compatibility validation, regenerated map and effective-input checks, canonical episode execution, compact durable results, failure handling, resume semantics, parallelism, and measured pilot runtime/storage. Keep the manifest immutable, preserve requested metadata when joining results, and never treat aliases as independent observations. Do not begin the full pilot before the batch runner is validated.
