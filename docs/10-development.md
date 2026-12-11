@@ -33,6 +33,9 @@ Inspect the unittest summary for `OK` and the expected count; a shell pipeline m
 | Compact diagnostics | `test_belief_diagnostics.py` |
 | Visits and recovery | `test_recovery_metrics.py` |
 | Integration and output | `test_simulator.py`, `test_results.py`, `test_run_simulation.py`, `test_experiment_exports.py`, `test_plot_simulation.py` |
+| Experimental preparation | `test_corruption_configs.py`, `test_regional_analysis.py`, `test_target_selection.py`, `test_map_metrics.py`, `test_experiment_preparation.py` |
+| Shared protocol and matrix | `test_experiment_config.py`, `test_matched_targets.py`, `test_experiment_matrix.py` |
+| Verified deduplication and manifest | `test_episode_identity.py`, `test_manifest.py` |
 
 ## Verified development milestone
 
@@ -45,7 +48,30 @@ Inspect the unittest summary for `OK` and the expected count; a shell pipeline m
 | 6.7.4 | 525 |
 | 6.7.5 | 547 |
 
-The final local regression (`regression_step6_7_5.txt`) ran 547 tests in 7.074 seconds, including all 22 new export tests. There were no failures or errors. Expected CLI argument rejection messages and Matplotlib pending deprecation warnings appeared in the log, but the tests passed. Timing is specific to that development machine and is not an experiment benchmark.
+The Step 6.7.5 regression was followed by the research preparation and planning milestones:
+
+| Step | Local regression tests passed |
+|---|---:|
+| 6.8.5 | 627 |
+| 6.9.1 | 646 |
+| 6.9.2 | 663 |
+| 6.9.3 | 679 |
+| 6.9.4 | 700 |
+| 6.9.5 | 711 |
+| 6.9.6 | 711 (documentation and archive audit only) |
+
+The latest local regression (`regression_step6_9_5.txt`) ran 711 tests in 30.803 seconds with no failures or errors. Expected CLI argument rejection messages and Matplotlib pending deprecation warnings appeared in the log, but the tests passed. Timing is specific to that development machine and is not an experiment benchmark.
+
+The 6.9 tests cover strategy/epsilon expansion, matched target eligibility, stable IDs, exact fingerprints, approved reuse, rejection of unsafe reuse and deterministic manifest exports. The real pilot manifest was also audited independently: 18 consistency checks passed, including every request-to-episode link and all eight stored file checksums. See the [audit record](../SAR-research-gameplans/GamePlan2/manifest_audit_step6_9_6.txt).
+
+For focused tests of the planning layer:
+
+```bash
+python -m unittest discover -s unittests -p 'test_episode_identity.py' -v
+python -m unittest discover -s unittests -p 'test_manifest.py' -v
+```
+
+These tests include representative simulation comparisons. They do not run the full pilot.
 
 ## Extending the code
 
@@ -57,7 +83,7 @@ The final local regression (`regression_step6_7_5.txt`) ran 547 tests in 7.074 s
 | Environment | Prepare truth and independent masks; test unreachable targets and blocked starts |
 | New diagnostic | Collect at an existing lifecycle boundary, preserve policy information boundary, expose via results |
 | New export | Stream existing result data; avoid rerunning the simulator |
-| Experimental batch | Reuse `prepare_scenario` / `run_prepared_trial`; global manifest, resume and parallel execution come later |
+| Experimental batch | Use the verified manifest and `episode_plan.csv`; reuse `prepare_scenario` / `run_prepared_trial`; persistence, resume and parallel execution are next |
 
 Use clear type hints, docstrings and a comment in each unittest explaining the assertion's purpose. Important invariants: probabilities normalize, invalid target cells stay zero, cached regional masses agree with explicit sums, movement respects obstacles and budget, observations are not duplicated at shared entries, policies never see target coordinates, and instrumentation doesn't alter search decisions. Include seeded reproducibility, zero support, zero-distance events, interrupted visits and impossible observation tests. Compare physical outputs with logging on and off, allowing diagnostic fields to differ when disabled.
 
@@ -65,7 +91,7 @@ Use clear type hints, docstrings and a comment in each unittest explaining the a
 
 The simulator has one UAV, a stationary target, static grid obstacles, single-cell Bernoulli sensing, no false positives, a distance rather than time/energy budget, lawnmower local coverage and no mid-sweep reselection. S6 is implemented; trained RL/HRL and multi-UAV coordination are not. Probability-based tie-breaking uses nominal entry distance, not obstacle path cost. Zero prior support cannot recover through negative updates alone. Flooring is optional. The no-progress guard prevents unlimited free sensing at unchanged occupancy.
 
-Compact histories can be exported, but full trajectories/snapshots are not persisted by the trial exporter. Deterministic experimental target selection, broader map information metrics, manifests, deduplication, parallel batch execution, resume and statistical aggregation remain future steps. Do not interpret the software test count as evidence of research effectiveness.
+Compact histories can be exported, but full trajectories/snapshots are not persisted by the trial exporter. Deterministic experimental target selection, broader map information metrics, verified deduplication and manifest exports are complete. Saved-manifest consumption, durable batch result persistence, parallel execution, resume and statistical aggregation remain future work. No pilot outcomes or measured batch runtime/storage are available yet. Do not interpret the software test count as evidence of research effectiveness.
 
 ## Auxiliary modules
 

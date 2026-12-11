@@ -62,4 +62,8 @@ For detailed debugging, keep complete probability snapshots and generate plots. 
 
 `scenario_preparation.py` prepares reusable inputs. `run_simulation.py` chooses the target and configures the strategies. `simulation/simulator.py` executes each episode. `search_strategies/` selects regions. `simulation/` handles state, movement, sensing and posterior calculations. `experiment_exports.py` writes compact histories. `plots/plot_simulation.py` visualizes completed results.
 
-The [architecture guide](03-architecture.md) connects these pieces. The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs. Step 6.8 will implement the approved experimental target-selection protocol and additional information metrics; the initial pilot is still ahead.
+The [architecture guide](03-architecture.md) connects these pieces. The `experiments/` package now prepares the full research protocol: seven corruption maps, deterministic scenario-specific targets, matched coordinates, requested comparisons and verified physical episode identities. Read [experiment preparation](12-experiment-preparation.md) and [experiment manifest](13-experiment-manifest.md) for this layer.
+
+At Step 6.9, 45 distinct physical targets are matched against all seven maps. The plan preserves 22,380 analysis requests while requiring 6,654 physical executions. A request is a research condition; an episode is a simulation. Reused outcomes are shared observations, not new independent repetitions.
+
+The pilot is still ahead, so there are no search-performance findings yet. The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs.

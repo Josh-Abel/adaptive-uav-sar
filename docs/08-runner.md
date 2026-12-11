@@ -2,7 +2,7 @@
 
 [Documentation home](README.md)
 
-The runner compares independent strategy episodes with shared truth, target, corruption, masks, sensor parameters and initial sensor seed. A trial is one such comparison. Reusing a `PreparedScenario` avoids repeating map preparation. A batch runner and globally unique episode identifiers are not yet implemented.
+The runner compares independent strategy episodes with shared truth, target, corruption, masks, sensor parameters and initial sensor seed. A trial is one such comparison. Reusing a `PreparedScenario` avoids repeating map preparation. Step 6.9 adds deterministic content-based experiment and episode identities in a separate planning layer; the batch execution runner is not yet implemented.
 
 ## Command-line reference
 
@@ -116,7 +116,7 @@ results/python_trial/
 
 `summary_rows(trial)` attaches policy information and shared scenario identifiers to each episode summary. Metadata includes seeds, explicit or sampled target mode, configuration, corruption diagnostics and strategy information. The CSV summaries include recovery metrics. JSON encodes nonfinite diagnostics as strings rather than invalid JSON numbers. Missing values in CSV are empty fields, not zero. The NPZ contains `ground_truth`, `corrupted_prior`, `target_valid_mask` and effective `uav_traversable_mask`. It does not contain strategy-specific floored maps.
 
-`experiment_exports.py` streams existing dataclass records into both history CSVs. Headers are stable and retained even for empty histories. Every row contains `strategy_name` and `belief_is_operational`, so strategy name identifies the episode within one trial. Global IDs come later. There is no additional simulation, posterior replay or materialization for history export. `save_trial` requires a new directory, and history writing refuses to overwrite existing CSVs. Exports are not a transactional batch/resume mechanism.
+`experiment_exports.py` streams existing dataclass records into both history CSVs. Headers are stable and retained even for empty histories. Every row contains `strategy_name` and `belief_is_operational`, so strategy name identifies the episode within one trial. These single-trial exports do not attach the global episode IDs from the research manifest. There is no additional simulation, posterior replay or materialization for history export. `save_trial` requires a new directory, and history writing refuses to overwrite existing CSVs. Exports are not a transactional batch/resume mechanism.
 
 ```python
 import numpy as np
@@ -129,6 +129,12 @@ Complete trajectories, observation logs and full snapshot arrays are not seriali
 
 ## Reproducibility
 
-Keep maps, masks, target, configuration, seeds and code version fixed. Matched sensor seeds align random draws at the target, but strategies may observe the target at different distances or different numbers of times. Changing corruption or target selection should be deliberate. Preserve the reference and corrupted maps and metadata along with results. The controlled batch design, manifest and aggregation are future steps; do not treat the example trials as research findings.
+Keep maps, masks, target, configuration, seeds and code version fixed. Matched sensor seeds align random draws at the target, but strategies may observe the target at different distances or different numbers of times. Changing corruption or target selection should be deliberate. Preserve the reference and corrupted maps and metadata along with results.
+
+## How the trial runner connects to the research plan
+
+`resolve_episode_inputs(scenario, config, name, floor_epsilon)` returns the prior array, episode-specific configuration and a fresh concrete policy for the requested strategy. It is shared by `run_prepared_trial()` and the episode-identity planner. The floor remains part of initialization in `SimulationState`; the resolver does not apply it to the array. This is how the planner fingerprints the same inputs the real runner uses.
+
+The [manifest guide](13-experiment-manifest.md) explains how analysis requests are mapped to canonical physical episodes. Planning uses representative `run_prepared_trial()` calls to verify reuse, but does not execute the full pilot. The future batch runner should consume `episode_plan.csv` and retain `manifest.csv` for request-specific metadata and analysis joins. Do not interpret the example trials or plan counts as research findings.
 
 [Results and CSV schemas](09-results.md) | [API reference](11-api-reference.md)

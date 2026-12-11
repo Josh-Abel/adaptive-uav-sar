@@ -1291,3 +1291,24 @@ Validation: both new Python files compile. All 12 delivered database test method
 python -m unittest discover -s unittests -p 'test_result_store.py' -v
 MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_4.txt
 ```
+
+
+## Step 6.10.4 validation closure and Step 6.10.5 serial batch execution
+
+The local Step 6.10.4 regression passed all 748 tests in 71.424 seconds, including all 12 result store tests. Step 6.10.4 is closed. No pilot execution has started.
+
+Step 6.10.5 adds `adaptive_uav_sar/experiments/batch_runner.py`, `adaptive_uav_sar/run_experiments.py` and `unittests/test_batch_runner.py`. The coordinator accepts a validated manifest and either an explicit ordered tuple of distinct canonical episode IDs or a positive limit smaller than the full plan. Limit selection sorts canonical IDs lexicographically; it is deterministic but not necessarily scientifically representative. Full scope is refused, and no `--all` or resume command is enabled. The CLI supports `validate` and `run`, with `--workers 1` only. Explicit validation runs remain separate from the future pilot.
+
+`run_serial()` creates an exclusive new output directory, copies the exact nine captured input files into `inputs/`, and saves distinct prepared arrays into `scenarios/shared_maps.npz`. Array fingerprints serve as archive keys; `execution_config.json` maps each corruption and field to its array key, records the archive checksum, experiment/manifest/compatibility IDs, ordered scope, runtime and Git provenance, and validation-only purpose. Common arrays are stored only once even when used by multiple scenarios. Git information is null if unavailable. No new map generation is performed by the coordinator beyond the initial manifest validation. Existing directories are never reused. A setup error can leave an incomplete directory for inspection; use a fresh directory for another validation run.
+
+The runner constructs one executor and one SQLite store, claims each episode, executes it, commits the complete payload and reports progress. Each completed scientific result is durable before the next episode starts. Unexpected executor errors are recorded in the database and stop execution by default; `--continue-on-error` explicitly allows subsequent episodes after such errors and returns nonzero CLI status if errors remain. Persistence or reporting failures always stop. KeyboardInterrupt propagates; a running attempt may remain until recovery is implemented. The SQLite database is authoritative, and the JSON-lines `execution.log` and atomic-replacement `execution_summary.json` are derived bookkeeping. The summary contains durable status counts, elapsed time and aggregate simulation/extraction/persistence timings for successful commits; these timing totals and the log are not transactionally durable with the scientific result. A hard crash or filesystem failure can leave the summary missing or stale. The elapsed time includes directory setup but not manifest loading; benchmarking will measure validation separately. A fresh exclusive directory and store prevent reuse at this stage; a coordinator lock for reopening and retry transitions belongs to Step 6.10.6. No parallelism, reconstruction, CSV exports or full pilot execution have been added.
+
+Testing: all three new Python files compile. All 12 delivered test methods passed in an isolated harness (0.243 s), exercising real batch orchestration, SQLite, archive writing, CLI parsing and injected failures using synthetic maps and simulator payloads. Authentic simulator integration and the full regression remain pending locally. Expected regression count is 760 (748 + 12). The supplied test file uses the actual executor fixture, not the synthetic harness. No actual pilot results have been produced here. No fingerprinted source files were changed.
+
+```bash
+python -m unittest discover -s unittests -p 'test_batch_runner.py' -v
+python -m adaptive_uav_sar.run_experiments run --manifest-dir results/phase6_pilot_manifest --output-dir results/step6_10_5_validation --limit 3 --workers 1
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_5.txt
+```
+
+After the local checks, close Step 6.10.5 and continue to 6.10.6 (interruption and resumption), preferably in a new chat. Full pilot still requires separate approval after benchmarking.

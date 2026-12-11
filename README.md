@@ -69,6 +69,16 @@ python -m adaptive_uav_sar.run_simulation \
 
 The compact run retains scalar checkpoints and region visits without saving full posterior snapshots. Output directories must be new. Default exports are `summary.csv`, `metadata.json` and `scenario_maps.npz`. `--export-histories` adds `belief_diagnostics.csv` and `region_history.csv`. The installed `adaptive-uav-sar` command is equivalent to the module command.
 
+### Prepare the synthetic pilot experiment
+
+```bash
+python -m adaptive_uav_sar.experiments.manifest \
+  --seed-schedule pilot \
+  --output-dir results/phase6_pilot_manifest
+```
+
+This creates the nine-file experiment plan, with 22,380 requested analysis conditions and 6,654 verified physical episodes in the current pilot. The command runs representative equivalence checks, not the pilot itself. See [experiment preparation](docs/12-experiment-preparation.md) and the [manifest guide](docs/13-experiment-manifest.md). Use a new output directory.
+
 ## Implemented strategies
 
 | ID | Initial belief | Region selection | Updates |
@@ -100,6 +110,8 @@ Start with the [overview](docs/01-overview.md), then follow the [quickstart](doc
 | [09 - Results](docs/09-results.md) | Recovery metrics, failure classes and plots |
 | [10 - Development](docs/10-development.md) | Tests and extension points |
 | [11 - API reference](docs/11-api-reference.md) | Classes, functions and signatures |
+| [12 - Experiment preparation](docs/12-experiment-preparation.md) | Corruption maps, target selection and information metrics |
+| [13 - Experiment manifest](docs/13-experiment-manifest.md) | Matched targets, matrix, verified deduplication and exported plan |
 
 [Documentation index](docs/README.md)
 
@@ -116,6 +128,7 @@ adaptive-uav-sar/
         run_simulation.py
         scenario_preparation.py
         experiment_exports.py
+        experiments/
         simulation/
         search_strategies/
         belief_map_updating/
@@ -135,7 +148,9 @@ The synthetic simulator runs independently of [SAREnv](https://github.com/namurp
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-At the end of Game Plan 2 Step 6.7.5, the full local suite passed **547 tests in 7.074 seconds** (zero failures or errors). The individual-episode experimental infrastructure is complete. Deterministic experimental target selection and expanded map metrics (6.8), manifests (6.9), batch execution and the research experiments themselves remain future work. No trained RL/HRL policy or multi-UAV coordination is implemented.
+At the end of Game Plan 2 Step 6.9, the full local suite passed **711 tests in 30.803 seconds** (zero failures or errors). The preparation layer and verified experiment manifest are complete. The pilot contains 45 distinct target coordinates across seven corruption maps and three sensor seeds. Deduplication reduces 22,380 analysis requests to 6,654 planned physical episodes (70.27% fewer executions). All 18 independent archive consistency checks passed.
+
+The full pilot has not been executed. Batch execution, persistence, resumption, parallel workers and statistical analysis are still ahead. No trained RL/HRL policy or multi-UAV coordination is implemented. Test results and plan sizes are software and workload validation, not evidence of improved search performance.
 
 Research decisions: [experimental design](SAR-research-gameplans/GamePlan2/experimental_design.md), [implementation progress](SAR-research-gameplans/GamePlan2/implementation_progress.md), [simulation assumptions](SAR-research-gameplans/GamePlan2/simulation_assumptions.md).
 

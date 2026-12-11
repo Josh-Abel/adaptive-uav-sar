@@ -1367,3 +1367,123 @@ def complete_region(self) -> None
 ```
 
 Record a fully completed sweep, including legitimate revisits.
+
+## Research experiment preparation (Step 6.8)
+
+These modules live under `adaptive_uav_sar/experiments/`. They prepare research inputs without running a search mission. For a runnable example and explanations of the returned diagnostics, see [experiment preparation](12-experiment-preparation.md).
+
+| Module | Public interfaces |
+|---|---|
+| `corruption_configs.py` | `CorruptionConfig`, `phase6_simulation_config()`, `prepare_corruption_scenarios()` |
+| `regional_analysis.py` | `RegionalAnalysis`, `classify_regions(masses, accessible_region_ids)`, `analyze_regions(scenario, config)` |
+| `target_selection.py` | `TargetCandidate`, `TargetSelection`, `ScenarioSelection`, `eligibility_labels(region, corrupted_probability)`, `enumerate_candidates(scenario, config)`, `describe_target(scenario, config, position)`, `select_scenario_targets(candidates, label)`, `select_targets(scenario, config)` |
+| `map_metrics.py` | `MapInformationMetrics`, `TargetProbabilityMetrics`, `FloorDiagnostics`, `probability_ratio(reference, corrupted)`, `spearman_correlation(reference, corrupted)`, `jensen_shannon_divergence(reference, corrupted)`, `analyze_map_information(scenario, config)`, `analyze_target_probabilities(scenario, config, position)`, `analyze_probability_floor(scenario, config, position, epsilon)` |
+| `preparation_diagnostics.py` | `PreparationReport`, `SelectedFloorDiagnostics`, `prepare_diagnostics()`, `availability_rows(reports)`, `selection_rows(reports)`, `floor_rows(reports)`, `plot_preparation(report)`, `export_diagnostics(reports, output_dir, *, plots=True)` |
+
+## Research planning and manifest (Step 6.9)
+
+See [experiment manifest](13-experiment-manifest.md) for the workflow, file schemas, identities and example.
+
+### `run_simulation.resolve_episode_inputs`
+
+```python
+def resolve_episode_inputs(
+    scenario: PreparedScenario, config: SimulationConfig,
+    name: str, floor_epsilon: float
+) -> tuple[np.ndarray, SimulationConfig,
+           FixedRankedStrategy | AdaptiveGreedyStrategy | ConventionalCoverageStrategy]
+```
+
+Resolve the actual prior, per-strategy configuration and fresh policy. Shared by the trial runner and identity planner. The base config has zero floor; the requested floor applies only to S5/S7 through the returned episode config, with the actual adjustment occurring during state initialization.
+
+### `experiments/experiment_config.py`
+
+```python
+StrategyConfig(strategy: StrategyId, epsilon_id: EpsilonId = 'E0')
+ExperimentConfig(seed_schedule: SeedSchedule = 'pilot', log_belief_entropy: bool = False)
+```
+
+Both records are frozen. `StrategyConfig.epsilon` gives the numeric mass allocation. `ExperimentConfig.sensor_seeds` returns the nested seed schedule; `simulation_config(sensor_seed=None)` returns the common simulation configuration for the requested seed; `sensor()` constructs the configured detection model.
+
+```python
+epsilon_ids_for_label(label: ScenarioLabel | None) -> tuple[EpsilonId, ...]
+epsilon_ids_for_labels(labels: Iterable[ScenarioLabel]) -> tuple[EpsilonId, ...]
+strategy_configurations(group: ExperimentGroup, epsilon_ids: Iterable[EpsilonId]) -> tuple[StrategyConfig, ...]
+```
+
+The first helper returns the label-specific grid, treating None as unlabeled. The second returns the union for actual eligibility labels (empty uses the partial grid). The third expands the approved group-specific strategy rules.
+
+### `experiments/matched_targets.py`
+
+```python
+target_id(position: Cell) -> str
+build_matched_targets(reports: Iterable[PreparationReport],
+                      config: SimulationConfig | None = None) -> MatchedTargetRegistry
+```
+
+| Record | Main fields and properties |
+|---|---|
+| `PhysicalTarget` | `position`, computed `target_id` |
+| `SelectionProvenance` | `corruption_id`, original `selection`, computed `target_id` |
+| `MatchedTarget` | `corruption_id`, `target`, `candidate`; computed `target_id`, `eligibility_labels`, `epsilon_ids`, `requested_labels`; `epsilon_ids_for_label(label)` |
+| `MatchedTargetRegistry` | `targets`, `provenance`, `matched` |
+
+The builder requires the seven compatible preparation reports, validates original selections and recomputes actual labels for every coordinate under every map.
+
+### `experiments/experiment_matrix.py`
+
+```python
+content_id(prefix: str, payload: object) -> str
+array_fingerprint(array: np.ndarray) -> str
+build_experiment_matrix(reports: Iterable[PreparationReport],
+                        config: ExperimentConfig | None = None) -> ExperimentMatrix
+```
+
+`content_id` uses canonical JSON and SHA-256; `array_fingerprint` includes dtype, shape and exact logical array bytes.
+
+| Record | Main fields and properties |
+|---|---|
+| `ExperimentRequest` | `request_id`, `group`, `corruption_id`, `target_id`, `position`, `requested_label`, `eligibility_labels`, `selection_percentile`, `strategy_config`, `sensor_seed`; computed `condition_key` |
+| `ExperimentMatrix` | `experiment_id`, `protocol_id`, `config`, `registry`, `requests`; computed `unique_named_conditions` |
+
+The matrix preserves every request, including repeated named conditions. Building it does not run simulations.
+
+### `experiments/episode_identity.py`
+
+```python
+simulator_compatibility_id() -> str
+state_array_fingerprint(array: np.ndarray) -> str
+effective_inputs(scenario: PreparedScenario, config: SimulationConfig,
+                 sensor: DetectionModel, position: Cell,
+                 strategy: StrategyConfig, compatibility_id: str) -> EffectiveInputs
+compare_results(a: SimulationResult, b: SimulationResult, *,
+                allow_snapshot_difference: bool = False) -> None
+verify_pair(rule: str, candidate: ConditionKey, source: ConditionKey,
+            scenarios: Mapping[str, PreparedScenario], config: ExperimentConfig,
+            expected: EffectiveInputs) -> RuleWitness
+build_episode_plan(matrix: ExperimentMatrix,
+                   reports: Iterable[PreparationReport]) -> EpisodePlan
+```
+
+`ConditionKey` is `(corruption_id, position, strategy, epsilon_id, sensor_seed)`. The compatibility ID fingerprints execution source files and numerical runtime. The state fingerprint also includes array strides. `effective_inputs` inspects the initialized state without executing a mission. `compare_results` raises `EquivalenceError` on a mismatch; the snapshot exception is for comparing compact runs with their own diagnostic replays. `verify_pair` performs four representative validation executions. `build_episode_plan` verifies all used rules before returning a plan, rejecting stale preparation reports or unsafe reuse.
+
+| Record | Main fields and properties |
+|---|---|
+| `EffectiveInputs` | `compatibility_id`, `policy`, `position`, `controls_id`, `sensor_id`, `initial_belief`, `initial_weights`, `target_valid_mask`, `uav_traversable_mask`, `reachable_mask`; computed `fingerprint` |
+| `RuleWitness` | `rule`, `candidate`, `source`, `runs` |
+| `RuleSummary` | `rule`, `eliminated`, `witnesses`, `skipped_exact_mismatch`; computed `status` |
+| `PhysicalEpisode` | `episode_id`, `source_request_id`, `condition_key`, `effective_inputs`, `request_count` |
+| `EpisodeAssignment` | `request_id`, `source_episode_id`, `reuse_rules` |
+| `EpisodePlan` | `experiment_id`, `compatibility_id`, `episodes`, `assignments`, `rules`, `unique_named_conditions`; computed `verification_runs` |
+
+The plan contains no completed pilot outcomes.
+
+### `experiments/manifest.py`
+
+```python
+workload_summary(matrix: ExperimentMatrix, plan: EpisodePlan) -> dict
+export_manifest(matrix: ExperimentMatrix, plan: EpisodePlan,
+                reports: Iterable[PreparationReport], output_dir: Path) -> Path
+```
+
+The workload includes counts, per-rule savings and projected schedules; runtime and storage estimates remain null until measured. The exporter validates the supplied verified plan and writes nine files to a new directory, returning that path. It does not execute simulations. The CLI `python -m adaptive_uav_sar.experiments.manifest --seed-schedule pilot --output-dir PATH` builds the reports, matrix and verified plan before export. It also accepts `--log-belief-entropy`. A saved-manifest loader and batch executor are planned for Step 6.10.

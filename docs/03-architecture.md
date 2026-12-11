@@ -92,6 +92,47 @@ Some mutually dependent modules, such as movement/pathfinding and state/region_s
 | `experiment_exports.py` | History rows and streaming CSV exports |
 | `plots/plot_simulation.py` | Plots and animations from recorded results |
 
+## Research preparation and planning
+
+The core diagrams below describe a single physical search episode. A separate research layer creates the inputs and decides which physical episodes are required across the whole study. The policy information boundary is unchanged.
+
+```mermaid
+flowchart TD
+    C[corruption_configs] --> D[preparation_diagnostics]
+    R[regional_analysis] --> D
+    T[target_selection] --> D
+    M[map_metrics] --> D
+    E[experiment_config] --> D
+    D --> MT[matched_targets]
+    MT --> X[experiment_matrix]
+    E --> X
+    X --> I[episode_identity]
+    D --> I
+    I --> H[manifest]
+    X --> H
+    D --> H
+    I -->|Resolve actual inputs and verify witnesses| S[run_simulation]
+    H --> F[Nine-file experiment plan]
+    F -. future Step 6.10 .-> B[Batch execution]
+```
+
+Arrows in this diagram show information flow, not Python import direction. The manifest CLI orchestrates the stages; the exporter receives a verified plan.
+
+| Module under `experiments/` | Responsibility |
+|---|---|
+| `corruption_configs.py` | Approved corruption settings, reference map and common simulation configuration |
+| `regional_analysis.py`, `target_selection.py` | Region mass/rank/class and deterministic target eligibility and percentile selection |
+| `map_metrics.py`, `preparation_diagnostics.py` | Pre-floor map/target metrics, hypothetical floor diagnostics and preparation reports |
+| `experiment_config.py` | Groups, strategy/epsilon rules, nested seed schedules and compact logging controls |
+| `matched_targets.py` | Unique coordinates, original selection provenance and actual map-specific labels |
+| `experiment_matrix.py` | Full set of named analysis requests and content-based identities |
+| `episode_identity.py` | Exact effective-input fingerprints, approved reuse, representative real-run verification and canonical episode plan |
+| `manifest.py` | Validate and export the nine-file plan and workload summary |
+
+The trial runner and identity planner both use `resolve_episode_inputs()` to select the actual prior, strategy implementation and floor setting. The planner constructs initialized state for fingerprints, and uses the existing trial runner for representative verification. It does not implement another search loop. All analysis requests survive even when several share one physical episode.
+
+See [experiment preparation](12-experiment-preparation.md) and [experiment manifest](13-experiment-manifest.md) for the research-specific workflow. Batch consumption and execution are not yet implemented.
+
 ## Structural UML
 
 Key relationships and selected attributes are shown below. The same prepared scenario may be used by many independent trials; each strategy execution creates its own state.

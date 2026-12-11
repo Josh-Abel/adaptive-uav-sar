@@ -41,7 +41,7 @@ Within each pair of corruption and scenario, select near, middle and far targets
 
 `map_metrics.py` measures normalized pre-floor maps. TV is half the L1 difference. Jensen-Shannon divergence and Shannon entropy use base-2 logs. Lost reference mass sums reference probability at cells where the corrupted prior is exactly zero. Regional Spearman uses average tied ranks across the full partition; undefined correlations are None. Cell and regional ratios are corrupted/reference, with None for zero reference denominators. CSV uses empty fields for None and keeps actual zeros.
 
-The floor allocates total epsilon uniformly to valid zero-probability cells, proportionally scaling existing positive probabilities. Diagnostic floor calculations use separate arrays; the simulator applies its own operational floor once. The diagnostic exporter evaluates E0/E1/E2/E3 (0, .01, .05, .10) for T1/T3a/T3b and E0/E1 for T2/T4/T5. These are hypothetical calculations, not strategy scheduling. Overlapping labels retain their own occurrence-level diagnostics. Step 6.9 will define the matched and deduplicated episode manifest.
+The floor allocates total epsilon uniformly to valid zero-probability cells, proportionally scaling existing positive probabilities. Diagnostic floor calculations use separate arrays; the simulator applies its own operational floor once. The diagnostic exporter evaluates E0/E1/E2/E3 (0, .01, .05, .10) for T1/T3a/T3b and E0/E1 for T2/T4/T5. These are hypothetical calculations, not strategy scheduling. Overlapping labels retain their own occurrence-level diagnostics. Step 6.9 now centralizes the shared epsilon rules in `experiment_config.py`; its matched-target and manifest layers expand the actual requested conditions separately.
 
 ## Python interface
 
@@ -73,7 +73,9 @@ For the entire protocol, call `prepare_diagnostics()` to receive a tuple of `Pre
 
 The local Step 6.8.3 run found 21 available pairs of 42 and selected 63 occurrences. T5 is available only under C2, in a single region. The local Step 6.8.4 results show that similar TV distances can correspond to very different rank and support disruption. In the C6 T3a example, all three positive floors restore missing cell support but leave the target-region rank at 16. This is an initial-map measurement, not evidence of improved detection.
 
-All 613 tests through Step 6.8.4 passed locally. Step 6.8.5 adds integration and diagnostic output tests; the complete integration run and real PNG generation still need local validation.
+Step 6.8.5 completed with 627 passing regression tests and real preparation exports. Step 6.9 then deduplicated the 63 original selection occurrences by coordinate, yielding 45 physical targets. Matching them against every map gives 315 map-target pairs; actual eligibility is recomputed under each map. The preparation report still preserves the original occurrences and hypothetical floor diagnostics.
+
+The [experiment manifest guide](13-experiment-manifest.md) follows these reports through the shared strategy/epsilon configuration, full request matrix and verified physical plan. The current pilot has 22,380 analysis requests and 6,654 physical episodes; 711 regression tests and 18 independent manifest archive checks passed by the end of Step 6.9. No pilot performance outcomes are available yet.
 
 ```bash
 MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_experiment_preparation.py' -v

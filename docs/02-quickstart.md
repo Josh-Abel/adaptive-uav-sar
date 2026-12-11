@@ -54,7 +54,22 @@ The explicit target is a zero-based `(row, column)` coordinate. It overrides tar
 
 Open `summary.csv` first, then `belief_diagnostics.csv` and `region_history.csv`. The [results guide](09-results.md) explains the columns. Every output directory must be new; choose a different name for each example run.
 
-## 5. Run component demonstrations
+## 5. Prepare and plan the pilot experiment
+
+```bash
+MPLBACKEND=Agg python -m adaptive_uav_sar.experiments.preparation_diagnostics \
+  --output-dir results/step6_8_preparation
+
+python -m adaptive_uav_sar.experiments.manifest \
+  --seed-schedule pilot \
+  --output-dir results/phase6_pilot_manifest
+```
+
+The first command exports map and target diagnostics (use `--no-plots` to omit the PNGs). The second independently prepares the required maps, verifies approved equivalences and writes the nine-file plan. You do not need to run the first command to generate the manifest. Use fresh output directories. Expected pilot counts: 22,380 analysis requests, 11,109 unique named conditions, 6,654 physical episodes and 28 validation-only simulations. The full pilot is not executed.
+
+Read [experiment preparation](12-experiment-preparation.md) to understand the maps and selected targets, then [experiment manifest](13-experiment-manifest.md) to understand the plan and result reuse.
+
+## 6. Run component demonstrations
 
 These commands execute module-level examples, not the complete trial runner unless stated otherwise.
 
@@ -76,13 +91,13 @@ python -m adaptive_uav_sar.simulation.results
 
 Use `python -m` so relative imports work. Some standalone exploratory scripts require external datasets or open plots; they are not needed for the synthetic runner.
 
-## 6. Run the tests
+## 7. Run the tests
 
 ```bash
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-The verified Step 6.7.5 baseline is 547 passing tests. See [development](10-development.md).
+The verified Step 6.9 baseline is 711 passing tests (30.803 seconds on the development machine). See [development](10-development.md).
 
 ## Troubleshooting
 

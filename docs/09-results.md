@@ -150,4 +150,12 @@ plt.close('all')
 
 Keep the animation object alive until export finishes. Explicit snapshot indices are zero-based; `sweep_numbers=[0,1]` requests initial/first completed sweep if available. Do not combine both selection options. Comparison requires matched scenario settings, target and masks, while allowing different floors and priors.
 
+## Physical results versus analysis records
+
+The result interfaces above describe one executed episode or a small matched trial. Step 6.9 exports a study plan, not results. `episode_plan.csv` identifies each canonical physical execution; `manifest.csv` contains the requested strategy, corruption, epsilon, target scenario and group for every analysis condition.
+
+The batch runner in Step 6.10 will persist the physical outcome under `episode_id`. For analysis, join the manifest's `source_episode_id` to that result. A shared result can serve several requested labels or strategies. Do not copy the canonical trial's scenario metadata over the request's own map diagnostics or label. Preserve the distinction between a legitimate unsuccessful search and an infrastructure error or missing execution.
+
+The current pilot plans 6,654 physical executions for 22,380 analysis requests. Repeated rows after joining are not independent statistical observations. See [experiment manifest](13-experiment-manifest.md) for identity, provenance and reuse rules. No completed pilot result tables exist yet.
+
 [API reference](11-api-reference.md) contains plotting signatures.

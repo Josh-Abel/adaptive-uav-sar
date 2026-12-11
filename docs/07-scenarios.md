@@ -71,7 +71,7 @@ python -m adaptive_uav_sar.run_simulation --corruption incorrect_relative_weight
 
 ## Target selection and masks
 
-By default the runner samples a target from normalized truth using `target_seed`, never from the corrupted map. Use `--target-position ROW COL` or `target_position=(row, col)` to override sampling; metadata records `target_selection_mode='explicit'` and null `target_seed`. Any in-bounds target-valid cell is permitted, including zero truth mass and unreachable cells. Step 6.8 will add stricter experimental eligibility separately.
+By default the runner samples a target from normalized truth using `target_seed`, never from the corrupted map. Use `--target-position ROW COL` or `target_position=(row, col)` to override sampling; metadata records `target_selection_mode='explicit'` and null `target_seed`. Any in-bounds target-valid cell is permitted, including zero truth mass and unreachable cells. The research-specific selector in [experiment preparation](12-experiment-preparation.md) applies stricter eligibility separately: valid, reachable, positive reference mass, and not the starting cell.
 
 | Mask | Meaning |
 |---|---|
@@ -108,6 +108,6 @@ python -m adaptive_uav_sar.run_simulation --truth-npy scenario_inputs/truth.npy 
 
 ## Measuring map error
 
-Total variation is `0.5 * sum(abs(p-q))` for normalized maps. Preparation records `pre_mask_tv` and `whole_map_tv` (after masking and renormalization, before flooring). It also records masked mass, unreachable truth/corrupted mass, mask counts and pre-floor zero support. Per-trial metadata adds the target coordinate, reachability and pre-floor target probability. Do not confuse pre-floor corruption diagnostics with the operational floored prior. Expanded information metrics and deterministic target scenarios are planned for Step 6.8.
+Total variation is `0.5 * sum(abs(p-q))` for normalized maps. Preparation records `pre_mask_tv` and `whole_map_tv` (after masking and renormalization, before flooring). It also records masked mass, unreachable truth/corrupted mass, mask counts and pre-floor zero support. Per-trial metadata adds the target coordinate, reachability and pre-floor target probability. Do not confuse pre-floor corruption diagnostics with the operational floored prior. The expanded information metrics and deterministic target scenarios are now implemented in the research preparation layer. See [experiment preparation](12-experiment-preparation.md) and [experiment manifest](13-experiment-manifest.md).
 
 The standalone corruption modules may use SAREnv datasets in their demonstrations. The synthetic runner does not require those datasets.
