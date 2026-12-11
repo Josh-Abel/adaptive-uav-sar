@@ -1019,3 +1019,28 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 |
 ```
 
 After local verification, proceed to Step 6.10.9, integrated validation and representative benchmarking. Full pilot still requires separate approval. The new implementation is based on the exact previously delivered Step 6.10.7 files and inspected simulator interfaces; no fingerprinted source files were changed.
+
+
+## Step 6.10.8 closure and Step 6.10.9 - Integrated validation and benchmarking
+
+Step 6.10.8 is complete: the local regression passed 793 tests in 187.603 seconds, including all 11 export tests and the authentic named-alias comparison. Josh reported empty diffs for the serial and parallel analysis and history CSVs. The separate export summaries were not supplied. No pilot has been launched.
+
+### Benchmark design
+
+Use the existing CLI rather than changing simulator code or execution semantics. The new `adaptive_uav_sar/experiments/benchmark.py` is a separate entry point. It validates the original manifest, selects deterministic nested proper subsets (private sampling seed 6209), and starts independent CLI processes for each worker count. First cover marginal canonical strategy, corruption and epsilon levels, then every populated canonical (strategy, corruption, epsilon) stratum, then approximately proportional allocation by population deficit. Randomize within strata, independently of sensor RNGs. This is a coverage-oriented benchmark, not a statistical sample for final scientific inference. On the archived pilot, 21/60/200 physical episodes cover 80/188/656 analysis requests and 21/58/58 canonical strata respectively. All three sizes cover all seven strategies, seven corruptions, four epsilon levels and three sensor seeds; only the 200 subset covers all requested target labels including unlabeled. Benchmark workers default to 1, 2, 4; sizes default to 21, 60, 200. This produces nine isolated runs totaling 843 physical executions, including repeated validation episodes. The maximum benchmark size is 200; worker counts are limited to 1..8. No full pilot execution or reuse/import of validation results is enabled.
+
+For each configuration record CLI wall time, batch elapsed time, committed simulation/extraction/persistence timings, empirical median/p95/max simulation time, sampled peak summed process-tree RSS, database and export logical sizes, scope coverage, file checksums and scientific digest. RSS is sampled approximately every 100 ms, may miss transient peaks and can double-count shared memory; unavailable measurements are null. Process startup/IPC/validation overhead is included in CLI wall time; no direct IPC measurement is claimed. Each run exports and checks expected fanout, checksums and equality of scientific summaries and histories across worker counts. A completed no-op resume is timed and checked for unchanged scientific digest and attempt count. Earlier execution summaries are preserved in benchmark_report.json even though the per-run summary becomes the no-op resume summary. Actual interruption recovery has already been tested in 6.10.6/7; this harness tests completed resume only. The report is updated after each validated configuration. A failure stops the benchmark; existing directories are never overwritten. A fresh directory is needed to repeat it.
+
+Projection: when every physical stratum is represented, estimate aggregate simulation plus extraction time using stratum population times observed stratum mean. A rough wall estimate scales measured batch elapsed time by the ratio of estimated full work to sampled work; it includes startup overhead and assumes comparable efficiency, so may overestimate or underestimate. Database and CSV size projections scale by physical count, separately from fixed archived inputs/maps, and are rough logical-size estimates. Do not choose final worker count from the small smoke batch alone. Compare 200-episode configurations and available memory/storage, optionally repeat if results are noisy, before asking for explicit approval to execute the full pilot.
+
+### Validation and next action
+
+Eight isolated tests passed (1.498 seconds) with real SQLite and subprocess operations, plus actual archived manifest coverage checks. One additional authentic integration test exercises the real runner with three episodes and one/two workers; it is pending local execution. Expected full regression is 802 tests (793 + 9). No fingerprinted simulator files changed. Benchmark implementation delivered; Step 6.10.9 remains open until local resource results and audit are reviewed.
+
+```bash
+python -m unittest discover -s unittests -p 'test_benchmark.py' -v
+python -m adaptive_uav_sar.experiments.benchmark --manifest-dir results/phase6_pilot_manifest --output-dir results/step6_10_9_benchmark
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_9.txt
+```
+
+Review benchmark_report.json and regression_step6_10_9.txt before Step 6.10.10. Full pilot requires separate explicit approval.
