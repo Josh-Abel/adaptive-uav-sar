@@ -158,6 +158,17 @@ test_random_equivalence_and_regions (test_detection_model.DetectionTests.test_ra
 test_rescale (test_detection_model.DetectionTests.test_rescale) ... ok
 test_sensor (test_detection_model.DetectionTests.test_sensor) ... ok
 test_validation_and_copy (test_detection_model.DetectionTests.test_validation_and_copy) ... ok
+test_all_strategies (test_episode_executor.TestEpisodeExecutor.test_all_strategies) ... ok
+test_exact_call (test_episode_executor.TestEpisodeExecutor.test_exact_call) ... ok
+test_exception_propagates (test_episode_executor.TestEpisodeExecutor.test_exception_propagates) ... ok
+test_incompatible_executor (test_episode_executor.TestEpisodeExecutor.test_incompatible_executor) ... ok
+test_portability (test_episode_executor.TestEpisodeExecutor.test_portability) ... ok
+test_reject_unvalidated (test_episode_executor.TestEpisodeExecutor.test_reject_unvalidated) ... ok
+test_repeatability (test_episode_executor.TestEpisodeExecutor.test_repeatability) ... ok
+test_unknown_id (test_episode_executor.TestEpisodeExecutor.test_unknown_id) ... ok
+test_invalid_values (test_episode_executor.TestScalarExtraction.test_invalid_values) ... ok
+test_native_values (test_episode_executor.TestScalarExtraction.test_native_values) ... ok
+test_numpy_scalars (test_episode_executor.TestScalarExtraction.test_numpy_scalars) ... ok
 test_array_layout (test_episode_identity.TestEpisodeIdentityGraph.test_array_layout) ... ok
 test_cross_map_baselines (test_episode_identity.TestEpisodeIdentityGraph.test_cross_map_baselines) ... ok
 test_effective_controls (test_episode_identity.TestEpisodeIdentityGraph.test_effective_controls) ... ok
@@ -316,6 +327,20 @@ test_labels_and_metadata (test_manifest.TestManifest.test_labels_and_metadata) .
 test_missing_evidence (test_manifest.TestManifest.test_missing_evidence) ... ok
 test_workload (test_manifest.TestManifest.test_workload) ... ok
 test_real_exports (test_manifest.TestRealManifest.test_real_exports) ... ok
+test_bad_checksum (test_manifest_loader.TestArtifactIntegrity.test_bad_checksum) ... ok
+test_capture (test_manifest_loader.TestArtifactIntegrity.test_capture) ... ok
+test_checksum_inventory (test_manifest_loader.TestArtifactIntegrity.test_checksum_inventory) ... ok
+test_duplicate_json_keys (test_manifest_loader.TestArtifactIntegrity.test_duplicate_json_keys) ... ok
+test_missing_file (test_manifest_loader.TestArtifactIntegrity.test_missing_file) ... ok
+test_nonfinite_json (test_manifest_loader.TestArtifactIntegrity.test_nonfinite_json) ... ok
+test_schema (test_manifest_loader.TestArtifactIntegrity.test_schema) ... ok
+test_compatibility (test_manifest_loader.TestRealManifestLoader.test_compatibility) ... ok
+test_map_fingerprint (test_manifest_loader.TestRealManifestLoader.test_map_fingerprint) ... ok
+test_missing_witness (test_manifest_loader.TestRealManifestLoader.test_missing_witness) ... ok
+test_protocol_id (test_manifest_loader.TestRealManifestLoader.test_protocol_id) ... ok
+test_real_load (test_manifest_loader.TestRealManifestLoader.test_real_load) ... ok
+test_rehashed_request (test_manifest_loader.TestRealManifestLoader.test_rehashed_request) ... ok
+test_rehashed_workload (test_manifest_loader.TestRealManifestLoader.test_rehashed_workload) ... ok
 test_average_ties (test_map_metrics.TestMapMetricMath.test_average_ties) ... ok
 test_constant_ranks (test_map_metrics.TestMapMetricMath.test_constant_ranks) ... ok
 test_disjoint (test_map_metrics.TestMapMetricMath.test_disjoint) ... ok
@@ -769,15 +794,15 @@ test_t2_boundary (test_target_selection.TestTargetSelection.test_t2_boundary) ..
 test_two (test_target_selection.TestTargetSelection.test_two) ... ok
 
 ----------------------------------------------------------------------
-Ran 711 tests in 30.803s
+Ran 736 tests in 61.360s
 
 OK
 Target: (4, 4) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
 Strategy   Termination                 Distance      Obs   Sweeps   Coverage
 S6         detected                        0.00        1        0      1.56%
-Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmp6q_rcddg/trial
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpcqvks_3n/trial
 Target: (7, 7) | map: (8, 8) | corruption: spatial_displacement | alpha: 0.5 | TV: 0.9850
 Strategy   Termination                 Distance      Obs   Sweeps   Coverage
 S3         budget_exhausted               15.00       16        0     20.31%
 S6         budget_exhausted               14.66       14        0     20.31%
-Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpkm3tjxpe/trial
+Saved trial to /var/folders/2b/76gp75pd3d1gxtvtr89vxfwh0000gn/T/tmpwg7ee6db/trial

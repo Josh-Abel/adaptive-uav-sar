@@ -853,3 +853,12 @@ Both new Python files compile. Seven standalone artifact-integrity tests passed 
 python -m unittest discover -s unittests -p 'test_manifest_loader.py' -v
 MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_2.txt
 ```
+
+
+## Step 6.10.2 validation closure and Step 6.10.3 single episode execution
+
+The local regression log confirms 725 tests passed in 51.636 seconds (all 14 loader tests included). The original pilot manifest validated successfully: 22,380 requests, 6,654 canonical episodes, 28 archived validation-only simulations and zero simulations executed by the loader. Step 6.10.2 is closed.
+
+Step 6.10.3 adds `experiments/episode_executor.py` and `unittests/test_episode_executor.py`. `EpisodeExecutor(validated)` indexes canonical episode IDs from a `ValidatedManifest` and checks current simulator compatibility once at construction. `execute(episode_id)` accepts only a canonical ID, uses the prepared map and existing `ExperimentConfig`/`StrategyConfig` controls, and invokes `run_prepared_trial()` once for the explicit target and one strategy. It checks the returned strategy, target, seed, sensor, floor and compact logging contract. `EpisodePayload` contains the experiment ID, manifest digest, canonical `PhysicalEpisode`, immutable scalar summary pairs from `summary_rows()`, existing immutable belief checkpoints and region visits, and separate elapsed simulation and extraction times. Summary fields are canonical, not requested analysis labels; reconstruct requested metadata later in 6.10.8. No full snapshots, trajectory, map arrays or mutable state are returned. S6 retains its non-operational belief flag. Unexpected errors propagate; handled simulated abnormal terminations remain results. No persistence, retry, scheduling or parallel workers are implemented. Compatibility is checked on executor construction; the future coordinator must prevent code/environment changes during a run.
+
+Both new Python files compile. Three scalar extraction tests passed in this environment; eight integration test methods require the complete repository locally (container GitHub DNS failed). Integration tests use a fresh authentic test manifest, and include real simulations, direct runner comparisons, reproducibility and serialization; these are validation runs, not pilot data. Expected full regression: 736 tests (725 + 11), pending local verification. No pilot episodes were executed here. No existing fingerprinted source was modified. Next: 6.10.4 after validation.
