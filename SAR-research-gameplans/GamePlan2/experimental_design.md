@@ -2,7 +2,7 @@
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
 **Date:** 2026-12-11  
-**Status:** Steps 6.1-6.9.1 complete and locally validated (646 tests). Step 6.9.2 implemented; 11 fixture tests passed, real-map and local full regression pending. No pilot search performance results.
+**Status:** Steps 6.1-6.9 complete (711 local tests; 18 manifest audit checks). Step 6.10.1 approved; 6.10.2 implemented, local integration validation pending. No pilot search performance results.
 
 ## 1. Research objective and scope
 
@@ -807,3 +807,49 @@ Verified local identifiers:
 The audit establishes exported structural consistency and checksums, not a new independent simulation-equivalence proof or regeneration of map fingerprints. Runtime equivalence evidence comes from the user's local Step 6.9.4/6.9.5 runs. Checksums are not authentication. No new simulator code or tests were needed for this documentation-only closure; the 711-test baseline remains unchanged. No pilot performance results exist.
 
 Step 6.9 is complete. Step 6.10 should begin by discussing batch execution design: input/schema/checksum and compatibility validation, regenerated map and effective-input checks, canonical episode execution, compact durable results, failure handling, resume semantics, parallelism, and measured pilot runtime/storage. Keep the manifest immutable, preserve requested metadata when joining results, and never treat aliases as independent observations. Do not begin the full pilot before the batch runner is validated.
+
+
+## Step 6.10.1: Approved batch execution architecture
+
+All 25 design decisions were approved by the user. The original experimental protocol and manifest are unchanged. Execute only canonical physical episodes with `run_prepared_trial()`, using fresh state, exact sensor seeds and reusable immutable prepared scenarios. Validate the nine input artifacts, runtime compatibility, regenerated maps and initialized inputs before any search. Retain the original witness evidence rather than rerunning it on every startup. Save exact copies of inputs and shared maps. Use SQLite with atomic episode transactions, compact scalar and history records, a single coordinator writer, exclusive coordinator locking and bounded process-based workers using spawn. Default to one worker; stop on unexpected errors unless explicitly configured otherwise. Separate handled simulator termination from infrastructure failures. Resume at episode boundaries, preserve committed results and require explicit retry policy for errors. Restore requested metadata explicitly when joining canonical results; store histories once and preserve matched dependencies. Require explicit CLI scope, isolate repeated validation batches, and obtain approval after measured resource benchmarks before the full pilot. No implicit import of validation results into the pilot.
+
+| Step | Work |
+|---|---|
+| 6.10.1 | Architecture and design decisions (approved) |
+| 6.10.2 | Manifest loading and compatibility validation |
+| 6.10.3 | Single physical episode execution |
+| 6.10.4 | Transactional result persistence |
+| 6.10.5 | Serial batch execution and progress |
+| 6.10.6 | Safe interruption and resumption |
+| 6.10.7 | Parallel execution |
+| 6.10.8 | Analysis reconstruction and batch exports |
+| 6.10.9 | Integrated validation and computational benchmarking |
+| 6.10.10 | Full pilot execution, subject to approval |
+| 6.10.11 | Final execution audit and documentation |
+
+This refinement incorporates the initial pilot into Step 6.10; do not mark the older Step 6.11 pilot milestone complete until actual validation and execution have been reconciled. Controlled execution and statistical analysis remain future work.
+
+## Step 6.10.2: Manifest loader and compatibility validation
+
+Added `adaptive_uav_sar/experiments/manifest_loader.py` and `unittests/test_manifest_loader.py`. No fingerprinted source file was modified. `read_artifacts()` captures the nine required files as bytes, rejects unsupported schemas, invalid JSON and mismatched SHA-256 digests. This preliminary check alone does not authorize execution. `load_manifest()` checks the exact current simulator compatibility ID, recreates the approved experiment configuration, regenerates preparation reports and the request matrix, then checks the experiment/protocol identities. It reuses the existing private initialization, effective-input, approved graph and assembly helpers from `episode_identity.py` without running `verify_pair()`. The target-independent initialization cache follows the existing planner. Every named condition is checked, including aliases, rather than checking only canonical rows.
+
+Archived witness conditions and run counts must match the required graph witnesses. The deterministic v1 exporter writes an expected plan to a temporary directory. Comparing all nine expected files byte-for-byte with the captured originals checks schemas, values, map fingerprints, request/provenance links, canonical IDs, effective input fingerprints, savings and workload metadata. Rehashed alterations still fail. Noncanonical formatting is intentionally rejected as well. The source directory is never modified; unrelated entries such as `.DS_Store` are ignored. The loader returns a frozen `ValidatedManifest` containing the typed matrix, canonical plan, read-only scenario and artifact mappings, and SHA-256 digest of the configuration (which records the other eight digests). Use the captured bytes for future execution input copies, not a fresh read of the original directory.
+
+This validates trusted previously generated evidence and exact current inputs; it is not an independent repeat of the 28 witness simulations, nor does it authenticate the origin of the manifest. A changed runtime or fingerprinted source requires a new compatible plan; do not bypass the check. The private helper coupling is intentional to avoid changing the existing compatibility ID and duplicating deduplication rules; future changes to the v1 identity/export interfaces require corresponding loader tests.
+
+Validation-only command:
+
+```bash
+python -m adaptive_uav_sar.experiments.manifest_loader --manifest-dir results/phase6_pilot_manifest
+```
+
+No pilot episode execution, result persistence, parallelism or resume logic was added. The next implementation step is 6.10.3, after local validation.
+
+### Validation status
+
+Both new Python files compile. Seven standalone artifact-integrity tests passed (0.021 seconds). The actual uploaded pilot ZIP passed the new reader's nine-file and eight-checksum validation. Seven additional real-map integration tests were authored but not run here: the complete GitHub repository cannot be cloned into the execution container because DNS resolution fails. Relevant source files and tests were read using the GitHub connector. The 711-test local regression remains the latest verified full baseline. Expected new total is 725 tests (711 + 14), pending local validation. No pilot episodes or new equivalence witnesses were executed here. The real-map test class generates an authentic test manifest with the existing validation-only witnesses once, then explicitly guards against simulation execution during loading.
+
+```bash
+python -m unittest discover -s unittests -p 'test_manifest_loader.py' -v
+MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v 2>&1 | tee regression_step6_10_2.txt
+```
