@@ -2,7 +2,7 @@
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
 **Date:** 2026-12-12  
-**Status:** Step 6.11 pilot review and protocol approval complete; Step 6.12 pending.
+**Status:** Step 6.12 complete; controlled execution and final audit passed. Step 6.13 next.
 
 ## 1. Research objective and scope
 
@@ -232,9 +232,9 @@ Join manifest labels to source episode results when aggregating; use requested s
 | 6.8 | Implement deterministic target selection and map metrics | Complete; 627 local tests passed |
 | 6.9 | Generate experiment configuration matrix, manifest and verified deduplication | 6.9.1 implemented; local regression pending |
 | 6.10 | Batch runner, parallel/resume support, exports and unit tests | Pending |
-| 6.11 | Pilot analysis and experimental refinement (execution already completed in 6.10) | Review and protocol approved |
-| 6.12 | Execute controlled suite | Pending |
-| 6.13 | Aggregate and plot | Pending |
+| 6.11 | Pilot analysis and experimental refinement (execution already completed in 6.10) | Complete |
+| 6.12 | Execute controlled suite | Complete; final audit passed |
+| 6.13 | Aggregate and plot | Next |
 | 6.14 | Analyze and document findings | Pending |
 
 Proposed package location: `adaptive_uav_sar/experiments/` with configuration, corruption configuration, target selection, map metrics, experiment runner and aggregation modules, plus `adaptive_uav_sar/run_experiments.py` CLI. Exact module boundaries remain implementation choices. Reuse core simulator and existing corruption/support functions; avoid duplicating mathematics. Add unittest coverage for S6 ordering, explicit targets, scenario predicates, deterministic selection, missing scenarios, epsilon equivalences, shared seeds, metric correctness, null handling, duplicate reuse, resume and parallel consistency. Verify compact diagnostics do not change mission behavior. Run full regression in the renamed repository and record results before scaling.
@@ -1144,3 +1144,29 @@ Josh explicitly approved retaining the existing protocol and all seven strategie
 Discuss with Prof. Franz Kurfess in the next research update: investigate reinforcement learning (potentially hierarchical RL) as a future region-selection mechanism using the Bayesian belief and relevant search state. The motivation is that greedy posterior-mass selection can repeatedly revisit high-probability regions and delay exploration, even with a correct prior; belief rank can recover before physical search succeeds. A learned policy could balance exploitation of belief with exploration, coverage, travel cost and the remaining budget. Exploration during training does not guarantee exploration at deployment; reward, state, actions and evaluation must be designed accordingly. This is a proposed extension to discuss with Franz, not an approved change to S1-S7 or evidence that RL will outperform them.
 
 Step 6.12 must validate a new controlled manifest (projected 223,800 requests, 111,090 named conditions and 66,540 canonical episodes), deliberately extend the current pilot-only full-workload guard, and obtain separate explicit authorization before launching the controlled run. Step 6.13 performs full aggregation, paired statistical analysis and plots; Step 6.14 interprets and documents findings.
+
+## Step 6.12 closure - Controlled experiment completed and audited (2026-12-12)
+
+The approved scientific protocol and all seven strategies remain unchanged. All four substeps are complete. This closure supersedes earlier pending-execution and pending-validation statements in the chronological record.
+
+- 6.12.1: The controlled manifest was generated and validated with 30 seeds (1000-1029), 223,800 requests, 111,090 unique named conditions, 66,540 canonical physical episodes and 157,260 eliminated executions (70.27%). Each seed has 2,218 physical episodes. Seven applicable equivalence rules passed 28 witness runs; R8 was not applicable. No full search was executed during manifest validation.
+- 6.12.2: Full controlled execution was enabled with explicit `--all`; full extended-schedule execution remains blocked. Existing pilot behavior and scientific compatibility were preserved. All 834 local regression tests passed, including the five pilot-analysis tests and twelve controlled-execution tests. A controlled smoke test completed three physical episodes and reconstructed eleven requests without errors.
+- 6.12.3: All 66,540 physical episodes completed in a single invocation using one worker, with no infrastructure errors or interrupted attempts. All 223,800 requests were exported. Batch runtime was 2,242.599 seconds (37m 23s), including 2,056.161 seconds of simulation, 72.418 seconds of extraction and 57.012 seconds of persistence. Throughput was 29.671 episodes/s. The earlier runtime projection was not a guarantee.
+- 6.12.4: The controlled audit passed, checking durable records, SQLite integrity, scientific invariants, five CSV checksums and regenerated exports. The audit ran zero simulations. All 6,654 overlapping pilot episodes and 22,380 associated requests passed exact scientific reproducibility checks (seeds 1000-1002). The other 59,886 episodes use seeds 1003-1029.
+
+### Recorded results and provenance
+
+The audited dataset contains 745,388 belief checkpoints and 678,848 region-history records. Logical artifact size is 1,635,805,276 bytes (1.636 GB). The physical termination counts are 62,378 detected and 4,162 budget exhausted, with no other termination categories. Physical detection rate is 93.75% (pilot 97.57%); the additional 27 seeds alone have 55,886 detections and 4,000 failures out of 59,886 episodes (93.32%). These are descriptive execution-population rates, not balanced scientific estimates. The cause of the additional failures is not established by the audit; distinguish region coverage, cell coverage and sensor failures in subsequent analysis.
+
+- Experiment ID: `exp_7bbd8f0711f1b986dab54dd22b5d0301881c350f5de4ed9ffd49b58b399b78fe`
+- Manifest digest: `f99743c8c7ed7f5606e688dd14e482418c907afb4e5437f732138c643a08a245`
+- Compatibility ID: `compat_059e64227b60014c656235a5868151147afad08f846b0fb589b217134a9e703a`
+- Scientific SHA-256: `0d023bbd8ca889106a9cc8c3b5d8454ae5fb7598534fbee5aaab5f7520b47aba`
+- Overlap scientific SHA-256: `e5e6f17859702f08e201cefd2063dd1300340684009548ec47e977030d25d8d9` (exact original pilot match).
+- Execution Git commit: `b5bdd586f87f40780265a6ee9368e89f835cc781`, clean working tree; Python 3.11.18, NumPy 2.4.6, macOS 15.0.1 arm64.
+
+The audit is a consistency check, not independent replay of every episode. Export regeneration shares the production reconstruction implementation. No rerun or simulator changes are required.
+
+### Step 6.13 handoff
+
+Preserve the original pilot and controlled artifacts. Reuse the pilot analysis implementation where appropriate, checking any pilot-specific seed/count assumptions. Use Group B for balanced matched comparisons, Group A for original scenario-specific comparisons, and Group C for common-cohort floor sensitivity. Deduplicate requested labels and preserve shared physical episode identities; do not treat aliases as independent observations. Report success and cumulative detection as primary metrics, with budget-penalized distance and successful-only distances as secondary metrics. Compare failure rates by strategy, corruption configuration/family (C0 separately), target scenario and epsilon on appropriate matched cohorts. Inspect failure mechanisms and operational belief histories. Define the paired uncertainty estimation and weighting before computing formal inference; account for repeated target coordinates and shared seeds across maps and strategies. Include sensitivity to excluding the three previously examined pilot seeds. Results are conditional on one fixed reference map, fixed corruptions and selected targets; more sensor seeds do not establish real-world generalizability. Step 6.14 interprets the findings. Retain the proposed RL/HRL region-selection extension for discussion with Franz; do not alter S1-S7 in this experiment.
