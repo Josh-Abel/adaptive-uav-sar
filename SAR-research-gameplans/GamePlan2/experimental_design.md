@@ -2,7 +2,7 @@
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
 **Date:** 2026-12-12  
-**Status:** Step 6.12 complete; controlled execution and final audit passed. Step 6.13 next.
+**Status:** Controlled execution, audit and analysis complete; Step 6.14 findings documented in [experimental findings](experimental_findings.md).
 
 ## 1. Research objective and scope
 
@@ -1170,3 +1170,7 @@ The audit is a consistency check, not independent replay of every episode. Expor
 ### Step 6.13 handoff
 
 Preserve the original pilot and controlled artifacts. Reuse the pilot analysis implementation where appropriate, checking any pilot-specific seed/count assumptions. Use Group B for balanced matched comparisons, Group A for original scenario-specific comparisons, and Group C for common-cohort floor sensitivity. Deduplicate requested labels and preserve shared physical episode identities; do not treat aliases as independent observations. Report success and cumulative detection as primary metrics, with budget-penalized distance and successful-only distances as secondary metrics. Compare failure rates by strategy, corruption configuration/family (C0 separately), target scenario and epsilon on appropriate matched cohorts. Inspect failure mechanisms and operational belief histories. Define the paired uncertainty estimation and weighting before computing formal inference; account for repeated target coordinates and shared seeds across maps and strategies. Include sensitivity to excluding the three previously examined pilot seeds. Results are conditional on one fixed reference map, fixed corruptions and selected targets; more sensor seeds do not establish real-world generalizability. Step 6.14 interprets the findings. Retain the proposed RL/HRL region-selection extension for discussion with Franz; do not alter S1-S7 in this experiment.
+
+## Step 6.13-6.14 closure
+
+The approved protocol was retained without changes. Analysis uses 10,000 globally paired seed-block bootstrap replicates (RNG seed 613), 95% pointwise percentile intervals, fixed-condition Wilson intervals and a crossed coordinate/seed sensitivity analysis for the primary comparisons. All 30 seeds are primary; seeds 1003-1029 are a robustness population, and pilot3 is descriptive. Group C reports common four-level cohorts and individually matched E0 contrasts. Pooled family summaries exclude the E0 aliases and S3 at C0. No formal hypothesis tests or new simulations were performed. See [experimental findings](experimental_findings.md) for the actual results, limitations and source tables; see [implementation progress](implementation_progress.md) for verification details. The research update to Franz is deferred to Phase 8.

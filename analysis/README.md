@@ -1,4 +1,8 @@
-# Phase 6.11 pilot analysis
+# Phase 6 analysis
+
+For the completed controlled experiment, see [controlled analysis](CONTROLLED_ANALYSIS.md) and [experimental findings](../SAR-research-gameplans/GamePlan2/experimental_findings.md). The pilot instructions below remain valid for the historical three-seed pilot.
+
+## Phase 6.11 pilot analysis
 
 Run from repository root in the existing Python environment:
 

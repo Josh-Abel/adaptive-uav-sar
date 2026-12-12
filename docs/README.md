@@ -1,6 +1,6 @@
 # Documentation
 
-Game Plan 2, Step 6.10 complete | Researcher and developer guide
+Game Plan 2, Phase 6 controlled analysis and findings documented | Researcher and developer guide
 
 New to the project? Read [01 - Overview](01-overview.md) first. It explains the research problem without assuming familiarity with the code. Then run the first example in [02 - Quickstart](02-quickstart.md). You do not need to read every page before running a simulation.
 
@@ -26,6 +26,6 @@ All examples assume the repository root and an activated Python environment unle
 
 Pages 01-11 describe the simulator, single-trial runner and public APIs. Page 12 explains the preparation layer, and page 13 follows the research inputs through the matched-target registry, experiment matrix, verified deduplication and exported manifest. Read those two pages together, then follow pages 14-15 for execution, exports and validation.
 
-The current local regression baseline is 817 passing tests. The full pilot completed and passed its final audit: 6,654 physical episodes, 22,380 reconstructed requests, zero infrastructure errors. Scientific comparisons between strategies remain to be analyzed. The research protocol, implementation progress and final audit remain under [Game Plan 2](../SAR-research-gameplans/GamePlan2/).
+The last reported full regression was 834 passing tests, and all 14 new controlled-analysis tests passed locally. The controlled run and audit completed: 66,540 physical episodes, 223,800 reconstructed requests and zero infrastructure errors. Read the [controlled analysis guide](../analysis/CONTROLLED_ANALYSIS.md) for analysis reproduction and the [experimental findings](../SAR-research-gameplans/GamePlan2/experimental_findings.md) for scientific results and limitations. The research protocol and implementation progress remain under [Game Plan 2](../SAR-research-gameplans/GamePlan2/).
 
 [Repository README](../README.md)

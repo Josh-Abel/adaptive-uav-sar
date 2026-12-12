@@ -1604,3 +1604,13 @@ python -m adaptive_uav_sar.experiments.controlled_audit --output-dir results/pha
 ```
 
 Do not rerun this command over an existing report path merely to repeat validation. The current next step is analysis, not further experiment execution.
+
+## Steps 6.13-6.14 - Controlled analysis and findings (2026-12-12)
+
+Step 6.13 is complete. The approved analysis uses the existing pilot helpers with `analysis/analyze_controlled.py`, documented in `analysis/CONTROLLED_ANALYSIS.md`. The controlled analysis ran against the audited exports without executing simulations. All 14 focused local analysis tests passed in 5.969 seconds (`regression_step6_13_1.txt`); the last reported full regression remains 834 tests. The complete analysis reports zero warnings, matches the audited scientific fingerprint and audit-file hash, and all 90 generated output hashes were independently verified against the compact result ZIP.
+
+The approved inference uses globally paired seed blocks, 10,000 bootstrap draws (RNG seed 613), 95% pointwise percentile intervals, crossed coordinate/seed sensitivity, and fixed-condition Wilson intervals. Group B is primary; A supplies original scenario comparisons and C matched floor comparisons. No formal hypothesis testing was performed.
+
+Step 6.14 documents the scientific interpretation in [experimental findings](experimental_findings.md). Key results: S2 outperformed S3 on corrupted maps by 9.96 percentage points and 1,877 mean penalized distance units. The 27 previously unexamined seeds preserve the direction under primary inference; crossed success sensitivity includes zero. Flooring at E2/E3 substantially restored coverage of unsupported regions, while other cohorts showed smaller or unfavorable effects. The controlled failure-rate increase was entirely due to 2,542 sensor failures; region and cell coverage counts remained constant per seed. Belief rank improvement alone did not guarantee physical search. All seven strategies and the controlled protocol remain unchanged.
+
+Retain `results/phase6_controlled_analysis/`, the original execution and audit, and the focused regression log. See the findings document for limitations, source tables, figures and future policy ideas. No new full repository regression has been confirmed after adding the 14 analysis tests. Phase 6 findings are documented; local integration and researcher review remain. The update to Prof. Franz Kurfess is deferred to Phase 8 of Game Plan 2. RL/HRL remains a future research proposal, not an implemented strategy.

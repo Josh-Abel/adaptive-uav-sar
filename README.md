@@ -199,7 +199,13 @@ The synthetic simulator runs independently of [SAREnv](https://github.com/namurp
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-Game Plan 2 Step 6.10 is complete. The initial synthetic pilot has been executed and passed its final consistency audit. The full local regression suite passed **817 tests in 265.406 seconds**, with no failures or errors.
+Phase 6 of Game Plan 2 has completed the controlled experiment, audit and analysis. See [experimental findings](SAR-research-gameplans/GamePlan2/experimental_findings.md) for the scientific interpretation and [controlled analysis guide](analysis/CONTROLLED_ANALYSIS.md) for reproduction instructions.
+
+The controlled run completed 66,540 physical episodes (223,800 reconstructed requests), with 62,378 detections, 4,162 budget-exhausted searches and no infrastructure errors. The audit passed; all 6,654 overlapping pilot episodes reproduced exactly. The 14 focused controlled-analysis tests passed locally. The last reported full regression was 834 tests, before these new analysis tests were added.
+
+### Historical pilot milestone
+
+The initial synthetic pilot passed its final consistency audit at Step 6.10. At that milestone the full local regression passed 817 tests in 265.406 seconds.
 
 | Pilot milestone | Result |
 |---|---:|
@@ -215,7 +221,7 @@ Game Plan 2 Step 6.10 is complete. The initial synthetic pilot has been executed
 
 The audit verified the saved scientific records and exports, and confirmed exact scientific agreement with all nine earlier benchmark configurations covering 200 distinct physical episodes. The canonical physical workload recorded 6,492 detections and 162 budget-exhausted searches. This pooled detection rate is descriptive of the deduplicated workload, not a strategy comparison or an estimate of real-world SAR success.
 
-Manifest validation, transactional persistence, safe resumption, parallel execution, analysis reconstruction and auditing are implemented. Matched scientific comparisons and statistical analysis are the next research stage. No trained RL/HRL policy or multi-UAV coordination is implemented. The audit establishes consistency within its scope, not independent replay of every episode or real-world validity.
+Manifest validation, transactional persistence, safe resumption, parallel execution, analysis reconstruction, auditing and controlled statistical analysis are implemented. The findings are conditional on the selected synthetic maps and targets. No trained RL/HRL policy or multi-UAV coordination is implemented. The audit establishes consistency within its scope, not independent replay of every episode or real-world validity.
 
 Research decisions: [experimental design](SAR-research-gameplans/GamePlan2/experimental_design.md), [implementation progress](SAR-research-gameplans/GamePlan2/implementation_progress.md), [simulation assumptions](SAR-research-gameplans/GamePlan2/simulation_assumptions.md), [pilot audit report](SAR-research-gameplans/GamePlan2/pilot_audit_report.md).
 
