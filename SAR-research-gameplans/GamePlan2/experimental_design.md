@@ -1,8 +1,8 @@
 # Game Plan 2 - Phase 6: Experimental design
 
 **Project:** Recovery from incorrect initial probability maps in UAV search and rescue (SAR), with Prof. Franz Kurfess  
-**Date:** 2026-12-11  
-**Status:** Steps 6.1-6.10.6 complete (774 local tests); Step 6.10.7 implemented, local integration pending. No pilot search performance results.
+**Date:** 2026-12-12  
+**Status:** Step 6.11 pilot review and protocol approval complete; Step 6.12 pending.
 
 ## 1. Research objective and scope
 
@@ -232,7 +232,7 @@ Join manifest labels to source episode results when aggregating; use requested s
 | 6.8 | Implement deterministic target selection and map metrics | Complete; 627 local tests passed |
 | 6.9 | Generate experiment configuration matrix, manifest and verified deduplication | 6.9.1 implemented; local regression pending |
 | 6.10 | Batch runner, parallel/resume support, exports and unit tests | Pending |
-| 6.11 | Pilot experiments and runtime/storage verification | Pending |
+| 6.11 | Pilot analysis and experimental refinement (execution already completed in 6.10) | Review and protocol approved |
 | 6.12 | Execute controlled suite | Pending |
 | 6.13 | Aggregate and plot | Pending |
 | 6.14 | Analyze and document findings | Pending |
@@ -1102,3 +1102,45 @@ The pilot contains 55,473 belief checkpoints and 48,819 region visits. Total log
 Recorded execution provenance: Git commit `14c7ac86bb89d180cd9272cf7fb06aa5d3e54442`, clean working tree, Python 3.11.18, NumPy 2.4.6, macOS 15.0.1 arm64. Scientific SHA-256: `e5e6f17859702f08e201cefd2063dd1300340684009548ec47e977030d25d8d9`. Retain `results/phase6_pilot_audit.json`, the original execution directory, benchmark report and regression logs as evidence.
 
 All eleven substeps of Step 6.10 are complete. No rerun is required. This closure supersedes earlier pending-validation statements in the chronological record. The audit is a consistency check, not a replay of every episode; export regeneration shares the production reconstruction code. Preserve matched conditions and shared physical episode identities in subsequent analysis.
+
+## Step 6.11 - Pilot analysis and protocol approval (2026-12-12)
+
+The original pilot execution milestone was fulfilled in Steps 6.10.10-6.10.11. Step 6.11 was therefore redefined as preliminary pilot analysis and experimental refinement, completed as one research step without numbered implementation substeps. No additional simulations were run.
+
+### Approved analysis methodology
+
+Use Group B as the primary matched comparison population, Group A for original scenario-selection provenance and Group C for flooring sensitivity. Deduplicate named conditions within each comparison, retain physical episode identities and overlapping labels, and weight unique target-map conditions equally with equal sensor repetitions within each condition. Compare strategies at matched target coordinates, requested corruption and seed, with matching epsilon where relevant. S5(E0) and S7(E0) remain aliases of S3 and S2; omit them from pooled baseline policy rates to avoid double weighting. Treat C0 separately from displacement. Distinguish requested corruption metadata from operational priors and exclude S6's placeholder belief from belief-learning analyses.
+
+Primary outcomes remain success rate and cumulative detection versus distance. Evaluate detection by 5,000, 10,000, 15,000 and 20,000 cell units, without changing the simulator budget. A failure stays in the denominator. Penalized distance is the actual detection distance for a successful search and the full 20,000-unit budget for an unsuccessful search; lower is better. This is a derived performance metric, not actual distance traveled. Keep raw unsuccessful detection distances missing. Successful-only mean/median distance are secondary; normalized cumulative detection AUC equals 1 minus mean penalized distance divided by the common budget.
+
+The pilot is descriptive and exploratory. Defer formal paired uncertainty estimates to Step 6.13; preserve matched seeds and shared physical episode dependencies. The 30-seed schedule includes the three inspected pilot seeds; consider a sensitivity analysis on seeds 1003-1029. Neither analysis generalizes to randomly sampled targets, new maps or new corruption realizations.
+
+### Pilot findings
+
+The balanced Group B E0 population contains 945 named conditions per strategy (45 coordinates x 7 maps x 3 seeds). These are not independent physical executions across strategies or maps. The pilot as a whole contains 6,654 physical episodes and 22,380 reconstructed requests.
+
+| Strategy | Success rate | Mean penalized distance (cell units) |
+|---|---:|---:|
+| S1 | 91.11% | 4198.41 |
+| S2 | 100% | 2467.41 |
+| S3 | 86.67% | 5357.80 |
+| S4 | 100% | 5371.40 |
+| S5 (E0) | 86.67% | 5357.80 |
+| S6 | 100% | 4203.68 |
+| S7 (E0) | 100% | 2467.41 |
+
+S2 has lower penalized distance than S3 in 342 matched conditions; S3 is better in 3, and 600 tie. S3's mean penalty is 2890.39 units higher and its success rate is 13.33 percentage points lower. S2 reaches 100% detection by 10,000 units; S3 reaches 76.51% there and 86.67% by 20,000. These results motivate retaining the full budget, rather than changing it to favor a particular policy.
+
+S3 failure rates by C0-C6 are 8.89%, 11.11%, 15.56%, 13.33%, 20.00%, 6.67% and 17.78%. Among the five distinct baseline policy labels (S1/S2/S3/S4/S6), pooled family failure rates are 5.11% for incorrect confidence, 4.44% for displacement and 4.22% for relative weighting. S3-only family rates are 16.67%, 13.33% and 12.22%, respectively. These are conditional on the selected configurations, not general rankings of corruption families.
+
+In the common four-epsilon cohort for entirely unsupported target regions (54 matched conditions per strategy per epsilon), S5 success is 22.22%, 33.33%, 100% and 100% at E0-E3 respectively; S7 reaches 100% at all four levels. Flooring improves adaptive recovery in this cohort but does not eliminate its efficiency disadvantage versus fixed search. Retain all epsilon levels.
+
+Across the physical workload, 162 searches exhaust their budget: 93 cell coverage failures and 69 region coverage failures, with no sensor failures or abnormal terminations. S3's 126 named failures occur at 42 map-target pairs across all three pilot seeds; 60 have zero initial target-cell probability and 66 have positive initial probability. This indicates that coverage limitations are not exclusively caused by lost probability support. Correct-prior S1 also fails on some targets. Belief recovery and physical recovery must be distinguished; improved rank alone does not guarantee timely visitation. Greedy revisits are a plausible mechanism, not a demonstrated universal causal explanation.
+
+### Protocol decision and next research direction
+
+Josh explicitly approved retaining the existing protocol and all seven strategies unchanged on 2026-12-12. Keep the reference map, target selection, C0-C6, E0-E3, 20,000-unit budget, detection probability 0.8, sensing/logging settings and controlled seeds 1000-1029. Do not add or replace a strategy in this experiment. The pilot provides meaningful performance separation and flooring variation; no design change is required before controlled execution.
+
+Discuss with Prof. Franz Kurfess in the next research update: investigate reinforcement learning (potentially hierarchical RL) as a future region-selection mechanism using the Bayesian belief and relevant search state. The motivation is that greedy posterior-mass selection can repeatedly revisit high-probability regions and delay exploration, even with a correct prior; belief rank can recover before physical search succeeds. A learned policy could balance exploitation of belief with exploration, coverage, travel cost and the remaining budget. Exploration during training does not guarantee exploration at deployment; reward, state, actions and evaluation must be designed accordingly. This is a proposed extension to discuss with Franz, not an approved change to S1-S7 or evidence that RL will outperform them.
+
+Step 6.12 must validate a new controlled manifest (projected 223,800 requests, 111,090 named conditions and 66,540 canonical episodes), deliberately extend the current pilot-only full-workload guard, and obtain separate explicit authorization before launching the controlled run. Step 6.13 performs full aggregation, paired statistical analysis and plots; Step 6.14 interprets and documents findings.
