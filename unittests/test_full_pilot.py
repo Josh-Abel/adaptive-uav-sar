@@ -33,12 +33,15 @@ class TestFullPilotScope(unittest.TestCase):
                 select_scope(self.validated, **options)
 
     def test_nonpilot_full_scope(self) -> None:
-        # Full controlled and extended schedules remain outside this step.
-        for schedule in ('controlled','extended'):
-            self.validated.matrix.config.seed_schedule = schedule
-            with self.assertRaises(ValueError):
-                select_scope(self.validated, all_episodes=True)
-            self.assertEqual(select_scope(self.validated, limit=1), ('a',))
+        # Controlled is now permitted; extended remains validation-only.
+        self.validated.matrix.config.seed_schedule = 'controlled'
+        scope = select_scope(self.validated, all_episodes=True)
+        self.assertEqual(scope, ('a','b','c'))
+        self.assertEqual(execution_purpose(self.validated, scope), 'full_controlled')
+        self.validated.matrix.config.seed_schedule = 'extended'
+        with self.assertRaises(ValueError):
+            select_scope(self.validated, all_episodes=True)
+        self.assertEqual(select_scope(self.validated, limit=1), ('a',))
 
     def test_cli_full_flag(self) -> None:
         # The CLI explicitly forwards the full flag; no real execution here.
@@ -124,7 +127,8 @@ class TestFullPilotIntegration(unittest.TestCase):
                 run_serial(self.validated,self.output,all_episodes=True)
         path = self.output/'execution_config.json'
         config = json.loads(path.read_text())
-        for change in ({'purpose':'validation_only'}, {'episode_ids':list(self.scope[:1])},
+        for change in ({'purpose':'validation_only'}, {'purpose':'full_controlled'},
+                       {'episode_ids':list(self.scope[:1])},
                        {'episode_ids':list(reversed(self.scope))}):
             path.write_text(json.dumps(dict(config,**change)))
             with patch.object(EpisodeExecutor,'execute') as execute, self.assertRaises(ValueError):

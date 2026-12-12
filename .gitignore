@@ -27,5 +27,4 @@ plots/
 **/results/
 
 # Testing and coverage reports
-regression_step*.txt
-
+/regression_step*.txt

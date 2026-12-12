@@ -1,4 +1,4 @@
-"""Run or resume an explicit validation subset or full pilot using one coordinator."""
+"""Run or resume explicit validation, pilot or controlled scopes using one coordinator."""
 from __future__ import annotations
 
 from collections import Counter
@@ -41,13 +41,13 @@ def _write_json(path: Path, value: object) -> None:
 def select_scope(validated: ValidatedManifest, *, limit: int | None = None,
                  episode_ids: tuple[str, ...] | None = None,
                  all_episodes: bool = False) -> tuple[str, ...]:
-    """Require one explicit scope; only the pilot schedule permits all episodes."""
+    """Require one explicit scope; only pilot and controlled permit all episodes."""
     if type(all_episodes) is not bool or sum((limit is not None, episode_ids is not None, all_episodes)) != 1:
         raise ValueError('Specify exactly one of limit, episode_ids or all_episodes.')
     available = sorted(e.episode_id for e in validated.plan.episodes)
     if all_episodes:
-        if validated.matrix.config.seed_schedule != 'pilot' or not available:
-            raise ValueError('Full execution requires a nonempty pilot manifest.')
+        if validated.matrix.config.seed_schedule not in ('pilot', 'controlled') or not available:
+            raise ValueError('Full execution requires a nonempty pilot or controlled manifest.')
         return tuple(available)
     if limit is not None:
         if type(limit) is not int or not 0 < limit < len(available):
@@ -64,7 +64,12 @@ def select_scope(validated: ValidatedManifest, *, limit: int | None = None,
 
 def execution_purpose(validated: ValidatedManifest, scope: tuple[str, ...]) -> str:
     """Classify an already validated scope without trusting derived summaries."""
-    return 'full_pilot' if len(scope) == len(validated.plan.episodes) else 'validation_only'
+    if len(scope) != len(validated.plan.episodes):
+        return 'validation_only'
+    schedule = validated.matrix.config.seed_schedule
+    if schedule not in ('pilot', 'controlled'):
+        raise ValueError('Unsupported full execution seed schedule.')
+    return f'full_{schedule}'
 
 
 def _provenance() -> dict:
@@ -113,7 +118,7 @@ def _open_execution(directory: Path) -> tuple[ValidatedManifest, tuple[str, ...]
     from .experiment_matrix import array_fingerprint
     config = _strict_json((directory / 'execution_config.json').read_bytes())
     if (config.get('schema_version') != SCHEMA_VERSION
-            or config.get('purpose') not in ('validation_only', 'full_pilot')):
+            or config.get('purpose') not in ('validation_only', 'full_pilot', 'full_controlled')):
         raise ValueError('Unsupported execution directory or purpose.')
     validate_workers(config.get('workers'))
     validated = load_manifest(directory / 'inputs')
@@ -125,12 +130,15 @@ def _open_execution(directory: Path) -> tuple[ValidatedManifest, tuple[str, ...]
     ids = config.get('episode_ids')
     if not isinstance(ids, list) or any(type(x) is not str for x in ids):
         raise ValueError('Invalid archived execution scope.')
-    if config['purpose'] == 'full_pilot':
+    if config['purpose'] in ('full_pilot', 'full_controlled'):
         scope = select_scope(validated, all_episodes=True)
         if tuple(ids) != scope:
-            raise ValueError('Archived full-pilot scope differs from the canonical plan.')
+            raise ValueError('Archived full scope differs from the canonical plan.')
     else:
         scope = select_scope(validated, episode_ids=tuple(ids))
+    # A full pilot cannot be relabeled as a controlled run, or vice versa.
+    if config['purpose'] != execution_purpose(validated, scope):
+        raise ValueError('Archived purpose differs from the validated scope and schedule.')
     arrays, index = _map_inventory(validated)
     path = directory / 'scenarios' / 'shared_maps.npz'
     expected_maps = dict(file='scenarios/shared_maps.npz',
@@ -168,7 +176,9 @@ def _execute(store: ResultStore, executor: EpisodeExecutor, validated: Validated
     """
     persistence = 0.0
     finished_count = 0
-    full_pilot = execution_purpose(validated, scope) == 'full_pilot'
+    full_run = execution_purpose(validated, scope) != 'validation_only'
+    # Keep pilot cadence, but limit expensive full-store progress scans at scale.
+    progress_interval = max(100, len(scope) // 100)
     initial = store.statuses()
     previously_completed = sum(s == 'completed' for s in initial.values())
     # Append a newline if a hard crash left a partial last log record. The log
@@ -232,9 +242,9 @@ def _execute(store: ResultStore, executor: EpisodeExecutor, validated: Validated
                           extraction_seconds=payload.extraction_seconds,
                           persistence_seconds=duration)
                 finished_count += 1
-                # Avoid scanning all 6,654 statuses and cumulative timings on
-                # every full-pilot completion; commit and log each episode as before.
-                if progress is not None and (not full_pilot or finished_count % 100 == 0
+                # Each episode still commits and logs independently; only the
+                # expensive derived progress snapshots are less frequent.
+                if progress is not None and (not full_run or finished_count % progress_interval == 0
                                              or finished_count == len(eligible) or error is not None):
                     state = snapshot()
                     progress(f"Completed {state['completed']}/{len(scope)} | errors {state['error']} | pending {state['pending']} | elapsed {state['elapsed_seconds']:.2f}s")
@@ -274,7 +284,7 @@ def run_serial(validated: ValidatedManifest, output_dir: Path, *,
                limit: int | None = None, episode_ids: tuple[str, ...] | None = None,
                all_episodes: bool = False, continue_on_error: bool = False,
                progress: Callable[[str], None] | None = None, workers: int = 1) -> dict:
-    """Create a fresh explicit validation subset or full pilot; never import prior results."""
+    """Create a fresh explicit validation, pilot or controlled run; never import results."""
     if not isinstance(validated, ValidatedManifest):
         raise TypeError('Expected a ValidatedManifest.')
     validate_workers(workers)

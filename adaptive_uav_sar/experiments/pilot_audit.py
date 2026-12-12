@@ -1,4 +1,4 @@
-"""Audit the completed synthetic pilot without replaying or replacing results."""
+"""Audit the completed synthetic pilot and share read-only full-run checks."""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +15,7 @@ from .analysis_reconstruction import ANALYSIS_FIELDS, archive_rows, reconstruct
 from .batch_exports import _csv, _write_physical
 from .batch_runner import _open_execution, execution_purpose
 from .coordinator_lock import coordinator_lock
-from .manifest_loader import _strict_json
+from .manifest_loader import ValidatedManifest, _strict_json, load_manifest
 from .result_store import ResultStore
 
 EXPORTS = ('analysis_results.csv', 'episode_results.csv', 'execution_status.csv',
@@ -91,17 +91,77 @@ def check_benchmark(db: sqlite3.Connection, report: dict, experiment_id: str,
     return checked
 
 
+def check_pilot_overlap(db: sqlite3.Connection, validated: ValidatedManifest,
+                        scope: set[str], pilot_manifest_dir: Path,
+                        pilot_audit_report: Path) -> dict:
+    """Verify exact nested conditions and the original audited scientific digest.
+
+    The pilot report is a trusted prior audit artifact, not newly generated
+    evidence. Load its original manifest without executing equivalence witnesses.
+    IDs, request assignments and histories must agree, not just aggregate counts.
+    """
+    pilot = load_manifest(Path(pilot_manifest_dir))
+    report = _strict_json(Path(pilot_audit_report).read_bytes())
+    require(validated.matrix.config.seed_schedule == 'controlled', 'Expected controlled schedule')
+    require(pilot.matrix.config.seed_schedule == 'pilot', 'Expected original pilot manifest')
+    require(pilot.matrix.protocol_id == validated.matrix.protocol_id, 'Pilot protocol mismatch')
+    require(pilot.plan.compatibility_id == validated.plan.compatibility_id, 'Pilot compatibility mismatch')
+    require(report.get('schema_version') == 'phase6-pilot-audit-v1'
+            and report.get('status') == 'passed' and report.get('simulations_executed') == 0,
+            'Expected passed original pilot audit')
+    expected = dict(experiment_id=pilot.matrix.experiment_id,
+                    manifest_digest=pilot.manifest_digest,
+                    compatibility_id=pilot.plan.compatibility_id,
+                    physical_episodes=len(pilot.plan.episodes),
+                    analysis_requests=len(pilot.matrix.requests))
+    require(all(report.get(k) == v for k, v in expected.items()), 'Pilot audit identity or count mismatch')
+    seeds = set(pilot.matrix.config.sensor_seeds)
+    require(seeds and seeds < set(validated.matrix.config.sensor_seeds), 'Pilot seeds are not nested')
+    pilot_episodes = {e.episode_id: e.condition_key for e in pilot.plan.episodes}
+    overlap = {e.episode_id: e.condition_key for e in validated.plan.episodes
+               if e.condition_key[-1] in seeds}
+    require(bool(pilot_episodes) and overlap == pilot_episodes and set(overlap) <= scope,
+            'Pilot canonical overlap mismatch')
+    pilot_requests = {r.request_id for r in pilot.matrix.requests}
+    overlap_requests = {r.request_id for r in validated.matrix.requests if r.sensor_seed in seeds}
+    require(pilot_requests == overlap_requests, 'Pilot request overlap mismatch')
+    def assignments(plan, requests: set[str]) -> dict:
+        return {a.request_id: (a.source_episode_id, a.reuse_rules)
+                for a in plan.assignments if a.request_id in requests}
+    require(assignments(pilot.plan, pilot_requests) == assignments(validated.plan, overlap_requests),
+            'Pilot reuse assignment mismatch')
+    actual = subset_digest(db, set(overlap))
+    require(actual == report.get('scientific_sha256'), 'Pilot scientific overlap mismatch')
+    return dict(experiment_id=pilot.matrix.experiment_id, manifest_digest=pilot.manifest_digest,
+                physical_episodes=len(overlap), analysis_requests=len(overlap_requests),
+                sensor_seeds=sorted(seeds), scientific_sha256=actual, status='passed')
+
+
 def audit_pilot(directory: Path, benchmark_report: Path | None = None) -> dict:
+    """Preserve the original pilot audit interface and report schema."""
+    return _audit_full(directory, benchmark_report, purpose='full_pilot')
+
+
+def _audit_full(directory: Path, benchmark_report: Path | None = None, *,
+                purpose: str, pilot_manifest_dir: Path | None = None,
+                pilot_audit_report: Path | None = None) -> dict:
     """Check immutable inputs, durable results and every exported CSV under lock.
 
-    Regenerate expected CSVs in a temporary directory, not the pilot directory.
+    Regenerate expected CSVs in a temporary directory, not the run directory.
     The existing store is opened for verification and put in query-only mode.
     No execution or recovery methods are called.
     """
+    require(purpose in ('full_pilot', 'full_controlled'), 'Unsupported audit purpose')
+    if purpose == 'full_controlled':
+        require(benchmark_report is None and pilot_manifest_dir is not None
+                and pilot_audit_report is not None, 'Controlled audit requires original pilot inputs and audit')
+    else:
+        require(pilot_manifest_dir is None and pilot_audit_report is None, 'Unexpected pilot-overlap inputs')
     directory = Path(directory).resolve()
     with coordinator_lock(directory):
         validated, scope = _open_execution(directory)
-        require(execution_purpose(validated, scope) == 'full_pilot', 'Expected full pilot execution')
+        require(execution_purpose(validated, scope) == purpose,
+                f"Expected {'full pilot' if purpose == 'full_pilot' else 'full controlled'} execution")
         config = _strict_json((directory/'execution_config.json').read_bytes())
         state = _strict_json((directory/'execution_summary.json').read_bytes())
         export = _strict_json((directory/'exports/export_summary.json').read_bytes())
@@ -111,11 +171,11 @@ def audit_pilot(directory: Path, benchmark_report: Path | None = None) -> dict:
         require(set(scope) == {e['episode_id'] for e in episodes} and len(scope) == len(episodes), 'Incomplete physical scope')
         counts = dict(completed=len(scope),pending=0,running=0,error=0,interrupted=0)
         expected_export = dict(schema_version='phase6-export-v1',experiment_id=experiment_id,
-            manifest_digest=validated.manifest_digest,purpose='full_pilot',selected_physical_episodes=len(scope),
+            manifest_digest=validated.manifest_digest,purpose=purpose,selected_physical_episodes=len(scope),
             completed_physical_episodes=len(scope),selected_analysis_requests=len(requests),completed_analysis_requests=len(requests),
             total_planned_episodes=len(episodes),total_planned_requests=len(requests),status_counts=counts)
         require(all(export.get(k) == v for k,v in expected_export.items()), 'Export summary mismatch')
-        require(state.get('experiment_id') == experiment_id and state.get('purpose') == 'full_pilot' and state.get('selected') == len(scope) and all(state.get(k)==v for k,v in counts.items()), 'Execution summary mismatch')
+        require(state.get('experiment_id') == experiment_id and state.get('purpose') == purpose and state.get('selected') == len(scope) and all(state.get(k)==v for k,v in counts.items()), 'Execution summary mismatch')
         db_path = directory/'execution.sqlite3'
         with sqlite3.connect(db_path.as_uri()+'?mode=ro',uri=True) as db:
             require(db.execute('PRAGMA integrity_check').fetchall() == [('ok',)], 'SQLite integrity check failed')
@@ -124,6 +184,10 @@ def audit_pilot(directory: Path, benchmark_report: Path | None = None) -> dict:
             require(attempts.get('completed') == len(scope), 'Completed attempt count mismatch')
             scientific = subset_digest(db)
             matched = check_benchmark(db,_strict_json(Path(benchmark_report).read_bytes()),experiment_id,validated.manifest_digest,set(scope)) if benchmark_report else None
+            pilot_overlap = None
+            if purpose == 'full_controlled':
+                assert pilot_manifest_dir is not None and pilot_audit_report is not None
+                pilot_overlap = check_pilot_overlap(db, validated, set(scope), pilot_manifest_dir, pilot_audit_report)
         hashes = export['file_sha256']
         require(set(hashes) == set(EXPORTS), 'Unexpected export inventory')
         for name in EXPORTS:
@@ -156,14 +220,16 @@ def audit_pilot(directory: Path, benchmark_report: Path | None = None) -> dict:
                 _csv(staging/'analysis_results.csv',(*req_fields,*ANALYSIS_FIELDS),analysis)
                 for name in EXPORTS:
                     require(digest_file(staging/name)==hashes[name],f'Export differs from database/manifest: {name}')
-        return dict(schema_version='phase6-pilot-audit-v1',status='passed',experiment_id=experiment_id,
+        schema = 'phase6-pilot-audit-v1' if purpose == 'full_pilot' else 'phase6-controlled-audit-v1'
+        return dict(schema_version=schema,status='passed',experiment_id=experiment_id,
             manifest_digest=validated.manifest_digest,compatibility_id=validated.plan.compatibility_id,
             physical_episodes=len(scope),analysis_requests=len(requests),attempt_outcomes=attempts,
             termination_counts=dict(termination_counts),history_counts=history_counts,scientific_sha256=scientific,
             file_sha256=hashes,benchmark_matches=matched,provenance=config.get('provenance'),
             execution_summary=state,artifact_bytes=sum(p.stat().st_size for p in directory.rglob('*') if p.is_file()),
             simulations_executed=0,limitations=['Consistency audit, not independent replay of all simulations.',
-            'Export regeneration shares the validated production reconstruction code.'])
+            'Export regeneration shares the validated production reconstruction code.'],
+            **({'pilot_overlap': pilot_overlap} if purpose == 'full_controlled' else {}))
 
 
 def main() -> int:
