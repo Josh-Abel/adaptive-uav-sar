@@ -6,7 +6,7 @@ Use the batch runner when you want to execute a saved research plan rather than 
 
 ## 1. Start from a saved plan
 
-The nine manifest files describe the research experiment. They remain unchanged even after execution. The plan has 22,380 analysis requests linked to 6,654 canonical physical episodes. A canonical episode represents a unique execution under the approved equivalence rules, not necessarily a unique requested strategy label.
+The nine manifest files describe the research experiment. They remain unchanged even after execution. The pilot plan has 22,380 analysis requests linked to 6,654 canonical physical episodes; the controlled plan has 223,800 requests linked to 66,540 episodes. A canonical episode represents a unique execution under the approved equivalence rules, not necessarily a unique requested strategy label.
 
 From the repository root, activate the same Python environment used to prepare the plan:
 
@@ -38,7 +38,7 @@ Use a new directory. `--limit` selects the first N canonical IDs in lexicographi
 | `status` | `--output-dir PATH` | Audit durable state and report counts, no recovery or simulations |
 | `export` | `--output-dir PATH` | Export selected results, no simulations |
 
-Fresh run scopes are `--limit N`, one or more `--episode-id ID`, or `--all`. The first two must be nonempty proper subsets. `--all` is restricted to pilot manifests. Run and resume accept positive `--workers` (default 1) and `--continue-on-error`. Resume also accepts `--retry-errors`. Export optionally accepts `--export-dir PATH` to choose a new destination. Use `python -m adaptive_uav_sar.run_experiments COMMAND --help` for argument details.
+Fresh run scopes are `--limit N`, one or more `--episode-id ID`, or `--all`. The first two must be nonempty proper subsets. `--all` is supported for pilot and controlled manifests; full extended-schedule execution remains blocked. Run and resume accept positive `--workers` (default 1) and `--continue-on-error`. Resume also accepts `--retry-errors`. Export optionally accepts `--export-dir PATH` to choose a new destination. Use `python -m adaptive_uav_sar.run_experiments COMMAND --help` for argument details.
 
 ## 3. Full pilot execution
 
@@ -124,3 +124,18 @@ The coordinator uses a nonblocking exclusive POSIX advisory lock (`fcntl`). Stat
 ## 7. Next steps
 
 Use [batch results and audit](15-batch-results-and-audit.md) for export commands, the schema and statistical interpretation. The [API reference](11-api-reference.md) documents the programmatic interfaces. The completed pilot's protocol and implementation history remain in [Game Plan 2](../SAR-research-gameplans/GamePlan2/).
+
+## 8. Full controlled execution (completed)
+
+The following commands document the approved controlled launch. Do not run them over the existing audited experiment. A new manifest or execution requires a fresh directory and deliberate authorization.
+
+```bash
+python -m adaptive_uav_sar.run_experiments validate \
+  --manifest-dir results/phase6_controlled_manifest
+python -m adaptive_uav_sar.run_experiments run \
+  --manifest-dir results/phase6_controlled_manifest \
+  --output-dir results/phase6_controlled_execution \
+  --all --workers 1
+```
+
+Full controlled scope is labeled `full_controlled`. Seeds 1000-1029 use the same scientific protocol as the pilot. All 66,540 physical episodes completed in one invocation, with zero errors or interruptions. Runtime was 2,242.599 seconds (29.671 episodes/s). Preserve the execution directory, exports and audit. See [batch results and audit](15-batch-results-and-audit.md) and [statistical analysis](16-statistical-analysis.md) for the next workflow.

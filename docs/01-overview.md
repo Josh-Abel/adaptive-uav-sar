@@ -67,3 +67,9 @@ The [architecture guide](03-architecture.md) connects these pieces. The `experim
 At Step 6.9, 45 distinct physical targets are matched against all seven maps. The plan preserves 22,380 analysis requests while requiring 6,654 physical executions. A request is a research condition; an episode is a simulation. Reused outcomes are shared observations, not new independent repetitions.
 
 The full pilot has completed and passed its final audit. Batch execution, safe resumption, parallel workers and deterministic analysis exports are implemented. The aggregate physical detection rate is 6,492 / 6,654 (97.57%); this is a descriptive workload statistic, not a matched strategy comparison. Read [batch execution](14-batch-execution.md) and [batch results and audit](15-batch-results-and-audit.md). The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs.
+
+## Phase 6 research status
+
+The controlled experiment and analysis are complete: 30 sensor seeds, 66,540 physical episodes, 223,800 reconstructed requests, and no infrastructure errors. The physical workload detection rate was 93.75%; use matched scientific populations rather than this workload rate to compare policies.
+
+On Group B at E0, fixed ranked S2 detected 94.59% of outcomes versus 85.33% for adaptive greedy S3. Adaptive search can still perform well when regional guidance is useful. Flooring helps restore search capability in entirely unsupported regions. Belief improvement alone does not guarantee physical recovery; sensor misses also make repeated observation opportunities important. These findings are conditional on one synthetic reference map and selected targets. Read [statistical analysis](16-statistical-analysis.md) and [experimental findings](../SAR-research-gameplans/GamePlan2/experimental_findings.md). No RL/HRL policy has been implemented.

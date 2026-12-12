@@ -112,7 +112,7 @@ Use `python -m` so relative imports work. Some standalone exploratory scripts re
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-The verified Step 6.10.11 baseline is 817 passing tests (265.406 seconds on the development machine). See [development](10-development.md).
+The last reported full regression is 834 passing tests (Step 6.12); all 14 additional focused controlled-analysis tests passed locally in Step 6.13. See [development](10-development.md).
 
 ## Troubleshooting
 
@@ -133,3 +133,19 @@ The verified Step 6.10.11 baseline is 817 passing tests (265.406 seconds on the 
 | MP4 export unavailable | Install FFmpeg or use GIF |
 
 [Complete CLI and Python runner reference](08-runner.md)
+
+## 9. Analyze the completed controlled experiment
+
+Do not rerun the audited experiment to generate analysis plots. From the repository root, with the existing environment active:
+
+```bash
+python -m unittest discover -s unittests -p 'test_controlled_analysis.py' -v
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+python analysis/analyze_controlled.py \
+  --inputs results/phase6_controlled_execution/inputs \
+  --exports results/phase6_controlled_execution/exports \
+  --audit results/phase6_controlled_audit.json \
+  --output results/phase6_controlled_analysis
+```
+
+Choose a new output directory if the original exists. Check `analysis_summary.json` for completion and warnings, then inspect `aggregated/`, `diagnostics/` and `plots/`. See [statistical analysis](16-statistical-analysis.md).

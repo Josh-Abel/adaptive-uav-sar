@@ -159,3 +159,9 @@ The batch runner in Step 6.10 persists the physical outcome under `episode_id`. 
 The completed pilot contains 6,654 physical results for 22,380 analysis requests. Repeated rows after joining are not independent statistical observations. See [experiment manifest](13-experiment-manifest.md) for identity, provenance and reuse rules. The audited batch tables now exist. See [batch results and audit](15-batch-results-and-audit.md) for their exact ownership, join keys and missing-value handling.
 
 [API reference](11-api-reference.md) contains plotting signatures.
+
+## Aggregate controlled results
+
+The controlled dataset contains 66,540 physical episodes and 223,800 reconstructed requests. Use `analysis/analyze_controlled.py` on the audited exports. Group B provides balanced matched strategy comparisons, Group A provides scenario-specific comparisons, and Group C provides matched flooring comparisons. Reused canonical results do not add independent observations.
+
+Failures remain in the cumulative detection denominator and receive the full budget for the derived penalized distance. Never substitute that penalty for actual travel or raw detection distance. Successful-only distance is a secondary metric. Belief recovery, region selection, physical entry, observation and detection are distinct events. Exclude nonoperational belief values and do not extend posterior trajectories past termination. See [statistical analysis](16-statistical-analysis.md) for uncertainty, paired effects, recovery diagnostics and generated plots.

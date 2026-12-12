@@ -128,3 +128,29 @@ e5e6f17859702f08e201cefd2063dd1300340684009548ec47e977030d25d8d9
 The report verifies all five CSV digests and exact scientific agreement with earlier 21-, 60- and 200-episode benchmark subsets across three worker configurations. These subsets are nested, so they represent 200 distinct independently repeated physical conditions, not 281 distinct ones.
 
 The audit is a consistency check, not an independent replay of all 6,654 simulations. Regenerated exports use the same validated reconstruction code. A passing audit does not establish real-world validity or prove adaptive strategies are better. The 97.57% figure is for the deduplicated physical workload, not a balanced estimate across strategies or the full reconstructed dataset. Preserve the original execution directory, benchmark report, audit JSON and regression logs. For the research protocol and milestone evidence, see [Game Plan 2](../SAR-research-gameplans/GamePlan2/).
+
+## 7. Completed controlled audit
+
+| Measure | Controlled result |
+|---|---:|
+| Physical episodes | 66,540 |
+| Reconstructed requests | 223,800 |
+| Detection / budget exhaustion | 62,378 / 4,162 |
+| Errors / interruptions | 0 / 0 |
+| Belief checkpoints | 745,388 |
+| Region history records | 678,848 |
+| Artifact bytes | 1,635,805,276 |
+| Exact pilot overlap | 6,654 physical episodes |
+| Audit simulations | 0 |
+
+The original audit passed at clean execution commit `b5bdd586f87f40780265a6ee9368e89f835cc781`. The command below records how it was generated; use a fresh report filename only if verification is needed.
+
+```bash
+python -m adaptive_uav_sar.experiments.controlled_audit \
+  --output-dir results/phase6_controlled_execution \
+  --pilot-manifest-dir results/phase6_pilot_execution/inputs \
+  --pilot-audit-report results/phase6_pilot_audit.json \
+  --report results/phase6_controlled_audit.json
+```
+
+The audit verifies durable records, SQLite integrity, scientific invariants, all five CSV hashes, regenerated exports and exact pilot overlap. It is not independent replay of every episode. Preserve the original controlled and pilot artifacts. The physical workload rate of 93.75% is not a balanced strategy estimate. The analysis separately identified 690 region coverage failures, 930 cell coverage failures and 2,542 sensor failures. See [statistical analysis](16-statistical-analysis.md) for the matched inference workflow.

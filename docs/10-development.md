@@ -110,7 +110,7 @@ Use clear type hints, docstrings and a comment in each unittest explaining the a
 
 The simulator has one UAV, a stationary target, static grid obstacles, single-cell Bernoulli sensing, no false positives, a distance rather than time/energy budget, lawnmower local coverage and no mid-sweep reselection. S6 is implemented; trained RL/HRL and multi-UAV coordination are not. Probability-based tie-breaking uses nominal entry distance, not obstacle path cost. Zero prior support cannot recover through negative updates alone. Flooring is optional. The no-progress guard prevents unlimited free sensing at unchanged occupancy.
 
-Compact histories can be exported, but full trajectories/snapshots are not persisted by the trial exporter. Deterministic experimental target selection, broader map information metrics, verified deduplication and manifest exports are complete. Saved-manifest consumption, durable batch persistence, parallel execution, resume and reconstruction are implemented. The pilot completed and passed its final audit. Statistical aggregation and research interpretation remain future work. See [batch results and audit](15-batch-results-and-audit.md) for actual measurements. Do not interpret the software test count as evidence of research effectiveness.
+Compact histories can be exported, but full trajectories/snapshots are not persisted by the trial exporter. Deterministic experimental target selection, broader map information metrics, verified deduplication and manifest exports are complete. Saved-manifest consumption, durable batch persistence, parallel execution, resume and reconstruction are implemented. The pilot and controlled experiment completed and passed their final audits. Statistical aggregation and research interpretation are documented in [statistical analysis](16-statistical-analysis.md). See [batch results and audit](15-batch-results-and-audit.md) for actual measurements. Do not interpret the software test count as evidence of research effectiveness.
 
 ## Auxiliary modules
 
@@ -126,3 +126,14 @@ MPLBACKEND=Agg python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
 The final audit checks all saved physical records and regenerated exports, and independently repeated benchmark results for 200 distinct episodes. It is not an independent replay of every episode or a real-world validity study.
+
+## Controlled analysis validation
+
+The last reported full local regression passed 834 tests during Step 6.12. Step 6.13 added 14 focused tests, all of which passed locally in 5.969 seconds. A combined full regression of 848 tests has not been confirmed. The 817-test result above is the historical pilot milestone.
+
+```bash
+python -m unittest discover -s unittests -p 'test_pilot_analysis.py' -v
+python -m unittest discover -s unittests -p 'test_controlled_analysis.py' -v
+```
+
+The controlled tests check seed-block and crossed resampling, reuse, balanced populations, failure denominators, Wilson intervals, common flooring cohorts, operational beliefs, termination, sensor diagnostics, checksum rejection, synthetic CSV validation and a synthetic analysis pipeline. They do not execute the real controlled experiment. The real controlled analysis was run locally and reviewed separately. Keep analysis code separate from simulation behavior; do not rerun audited experiments merely to update tables or documentation.
