@@ -1,0 +1,10 @@
+﻿Research dimension,A: Liu 2022,B: Zhu 2026,C: Bertuccelli & How 2005,D: SAREnv 2025,E: Waharte & Trigoni 2010,F: Ge 2024,G: Lin & Goodrich 2009,H: Fan 2024,I: Steckenrider 2026,J: Dantas 2026,Our study (design)
+Systematically incorrect prior,Y,P,P,N,N,P,N,N,N,Y,Y
+Multiple types of prior corruption,P,N,N,N,N,N,N,N,N,Y,Y
+Controlled corruption severity,N,N,P,N,N,N,N,N,N,Y,Y*
+Online belief updating,Y,Y,P,N,Y,Y,N,N,P,N,Y
+Fixed-map control,N,N,P,P,N,N,P,P,P,P,Y
+Missing prior support,N,P,N,N,N,N,N,N,N,N,Y
+Uniform prior comparison,Y,P,N,N,P,N,N,N,P,Y,Y
+Matched coverage constraints,P,Y,P,Y,Y,P,Y,P,Y,Y,Y
+Recovery conditions,P,P,P,N,P,P,N,N,N,P,Y*
