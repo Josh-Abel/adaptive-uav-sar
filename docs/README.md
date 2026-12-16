@@ -31,4 +31,4 @@ The last reported full regression was 834 passing tests, and all 14 new controll
 
 [Repository README](../README.md)
 
-Page 16 explains the controlled analysis workflow, paired bootstrap, flooring cohorts and failure/recovery diagnostics. The research interpretation is in the Game Plan 2 experimental findings document. The research update to Franz is deferred to Phase 8.
+Page 16 explains the controlled analysis workflow, paired bootstrap, flooring cohorts and failure/recovery diagnostics. The research interpretation is in the Game Plan 2 experimental findings document.
