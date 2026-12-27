@@ -2,6 +2,26 @@
 
 [Overview](README.md) / [Experimental design](experimental_design.md)
 
+## 27 December 2026 | Step 1.4 preparation and matched runner
+
+**Step 1.4 complete.** Local preparation and regression passed. Step 1.5 is next. The pilot and full controlled experiment have not started.
+
+Josh ran the 18 focused tests in 0.402 seconds. The full suite passed 900 tests in 271.687 seconds, including all 882 previous tests and the 18 new tests. No failures, errors or skips. Evidence is in `regression_step1_4.txt`.
+
+The uploaded `summary.json` checksums match both local plan files. The 9,450 unique case IDs and their source links match the independently prepared CSV byte for byte. Each map has 1,350 cases. The archive, simulator settings, sensor, policies, ordered comparisons and deadlines match. Only environment metadata differs. The Mac used Python 3.11.18 and NumPy 2.4.6 with Git HEAD `6f7e39d611e6e11ff4e2364b30539b8f106e90df`. All 22 shared Python files matched by hash. The Mac recorded two additional source files, conventional_coverage.py and bayesian_updating.py. Keep the local plan under `results/game_plan_3/phase1_plan/` for the pilot. No historical outcome reproduction is claimed.
+
+**Earlier workspace preparation.** Based on GitHub revision `6a1957bb578386038bf326851a3a684229a0c19e` plus the Step 1.2 and 1.3 packages. The new files are uncommitted.
+
+- Added `adaptive_uav_sar/game_plan_3/phase1_inputs.py`, `adaptive_uav_sar/game_plan_3/phase1.py` and `unittests/test_phase1_execution.py`. Updated this log. No changes to the original simulator, historical files or Step 1.3 policies and diagnostics.
+- Validated the supplied historical reference files under the extracted `phase6_reference_files/results/` tree. Exact configuration and audit checksums anchor the four CSV checks. The loader checks shape, type and content fingerprints for all nine arrays and uses the frozen archived priors and masks directly. Group B E0 aliases are counted once after checking that their source IDs and comparison values agree.
+- Workspace preparation produced 9,450 cases including 8,100 corrupted cases, 18,900 historical S2/S3 reference outcomes and 47,250 planned outcomes across five policies. The five paired contrasts give 47,250 comparison records. The historical experiment has not been reproduced. No pilot or controlled flights have been executed.
+- Python 3.12.16 and NumPy 2.3.5. The 18 new preparation and execution tests and 145 previously available tests passed. Only small synthetic fixtures exercised execution.
+- Run `python -m adaptive_uav_sar.game_plan_3.phase1 prepare --results results --out results/game_plan_3/phase1_plan` from the repository root. Use a new output directory. Keep cases.csv, settings.json and summary.json together. Preparation reads the seven archive files and runs zero simulations.
+- Later, the separate run command accepts a plan and explicit case IDs or the entire scope. It processes one matched case at a time. Each new run directory records settings, scalar outcomes, checkpoint metrics and first-divergence JSON lines. A summary is written last. Interrupted runs leave partial files and require a new directory. There is no automatic resume. The original plan can be used for disjoint case batches.
+- The runner checks S2/S3 against eight historical fields. Distance differences above 1e-8 units, unequal discrete outcomes, unexpected terminations and mismatched physical prefixes stop the run. A pass for these fields alone does not establish complete trajectory equivalence.
+- Checkpoint counts include events at the deadline and retain the last counts after stopping. The still_searching indicator is true only when the recorded flight continues beyond the deadline. Revisit counts include repeated selections even if the sweep is interrupted. First and later hits use all outcomes as the denominator. For a second opportunity after a miss, restrict to first_miss and count repeat_opportunity.
+- Step 1.5 will select pilot cases, check baseline reproduction and measure runtime and storage before choosing a full execution schedule.
+
 ## 27 December 2026 | Step 1.3 decision diagnostics
 
 **Step 1.3 complete.** Josh ran all 17 diagnostic tests locally in 0.036 seconds. The full local suite passed 882 tests in 269.248 seconds with no failures, errors or skips. Comparing test names in `regression_step1_2.txt` and `regression_step1_3.txt` confirmed that all 865 previous tests ran and the only additions were the 17 diagnostics. The same plotting warnings and expected command-line validation messages appeared in both runs. The local Git revision was not captured in the log.
