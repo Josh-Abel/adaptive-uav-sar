@@ -2,17 +2,24 @@
 
 [Overview](README.md) / [Experimental design](experimental_design.md)
 
+## 27 December 2026 | Step 1.7 analysis
+
+**Step 1.7 analysis and Mac reproduction complete.** Review the scientific interpretation with Josh before finalizing conclusions for Franz. No further simulation is needed for this comparison.
+
+- All 922 local tests passed in 269.134 seconds, including the previous 911 and 11 new analysis tests. Evidence is in regression_step1_7.txt and results/game_plan_3/phase1_analysis/analysis_review.zip.
+- All eight output checksums verified. The script and Step 1.6 summary hashes matched. The five CSV tables, example records and report matched the workspace byte for byte. The chart differed in rendering across Matplotlib 3.11.2 and 3.10.8. The underlying tables matched exactly.
+- Direct count on C1-C6 confirmed 1,111 C-B-only detections and 322 S3-only detections. C-B had more detections on all six corrupted maps. S3 minus C-B was -9.74 percentage points (95% seed-block interval -14.56 to -2.52). The 900 C-B vs C-A decision divergences produced only seven different binary detection outcomes, six favoring C-B and one favoring C-A. No claim of equivalence or generalization across landscapes follows.
+- The analysis script is specific to this verified run and checks fixed counts and a worked example. Only the recorded decision prefixes and examples are used. Full flight trajectories are not in the analysis archive.
+
+**Workspace implementation.** Added scripts/game_plan_3/phase1_analysis.py and unittests/test_phase1_analysis.py. Updated the scripts guide and this file. No experimental files were changed. See [local instructions](../../scripts/game_plan_3/README.md).
+
+Analyzed the verified Step 1.6 exports. All 11 new tests, 74 Phase 1 tests and 185 available workspace tests passed (overlapping counts). The review ZIP contains report.md, five CSV tables, examples.json, detection.png and analysis_summary.json. The script uses 10,000 paired whole-seed bootstrap draws with seed 613. C0 is separate from C1-C6.
+
+On C1-C6, S3 had 807 fewer detections than S2. The prespecified sequence gives -23 detections for C-A minus S2, +5 for C-B minus C-A and -789 for S3 minus C-B. First-attempt detections dropped by 988 and later detections increased by 199 for S3 relative to C-B. The interaction was +67.17 percentage points. Interpret on the fixed landscape and selected coordinates only. Report the differing effects under both eligibility rules.
+
 ## 27 December 2026 | Step 1.6 controlled execution
 
-**Step 1.6 complete. Step 1.7 analysis is next.**
-
-- The Mac ran one serial experiment at Git HEAD `dba1fc592a4bca5feb94c42b856145e0d3c62031`. The Step 1.4 plan checksum matched and only Git HEAD differed in the settings. No fingerprinted source changes. Step 1.6 added scripts/game_plan_3/phase1_controlled.py and unittests/test_phase1_controlled.py and updated the scripts guide and this log.
-- All 911 tests passed in 274.499 seconds, including the previous 906 and five new tests. See regression_step1_6.txt.
-- Output directory `results/game_plan_3/controlled_20261227_174417/`. Execution took 2,136.49 seconds. Preserve the raw files and controlled_review.zip.
-- Reran the export audit on the supplied ZIP. All four recorded file checksums matched. The 9,450 planned cases have 47,250 unique policy outcomes, 189,000 checkpoint records and 47,250 paired comparisons. Of these, 22,735 had a different choice and 24,515 matched through termination. No physical mismatch was flagged.
-- All 230 pilot outcomes, 920 checkpoint rows and 230 paired records appeared unchanged in the full exports. Do not append pilot results.
-- Direct comparison with archived Group B E0 found exact matches on the source episode links and eight checked fields for all 18,900 S2/S3 outcomes. This check does not cover full historical trajectories. On C1-C6, S2 detected 7,659 of 8,100 and S3 detected 6,852 of 8,100. S3 minus S2 was -9.963 percentage points and +1,877.26 mean penalized distance units.
-- Step 1.7 will estimate the five paired contrasts and interaction with seed-block uncertainty, report C0 separately and distinguish first observations from repeat detections. Inspect first-divergence records before interpreting mechanisms.
+**Step 1.6 complete.** Git HEAD dba1fc592a4bca5feb94c42b856145e0d3c62031. All 911 tests passed in 274.499 seconds. The serial run under results/game_plan_3/controlled_20261227_174417 took 2,136.49 seconds. All source fingerprints matched the original plan. The archive audit confirmed 9,450 cases, 47,250 outcomes, 189,000 checkpoints and 47,250 paired comparisons, including 22,735 different choices. All pilot records matched. All 18,900 S2/S3 outcomes matched historical links and eight comparison fields. Full historical trajectories were not compared.
 
 ## 27 December 2026 | Step 1.5 integrated pilot
 

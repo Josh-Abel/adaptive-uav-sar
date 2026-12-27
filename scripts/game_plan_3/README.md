@@ -33,3 +33,18 @@ caffeinate -i python -m scripts.game_plan_3.phase1_controlled
 On macOS, keep the lid open. On other systems omit caffeinate -i. The single serial run writes to a fresh controlled_TIMESTAMP directory under results/game_plan_3. Expect a long pause while flights run. A successful audit prints passed and creates controlled_review.zip. Keep the raw files.
 
 If execution stops before summary.json is written, keep the partial directory. There is no automatic resume. If execution completed and only packaging failed, use python -m scripts.game_plan_3.phase1_controlled --review-only PATH_TO_COMPLETED_DIRECTORY after resolving the problem. Never mix partial outputs or pilot rows into the final dataset.
+
+## Step 1.7 paired analysis
+
+From the repository root, activate the original environment. Run the commands separately and check for success.
+
+```bash
+python -m unittest discover -s unittests -p 'test_phase1_*.py' -v
+python -m unittest discover -s unittests -p 'test_*.py' -v > regression_step1_7.txt 2>&1
+tail -n 15 regression_step1_7.txt
+python -m scripts.game_plan_3.phase1_analysis
+```
+
+Expect 74 focused tests and 922 total on the unchanged Step 1.6 baseline. No flights are launched. The script checks the original controlled_20261227_174417 directory against its verified summary and reads only its exported records. The study-specific narrative uses the verified counts and a worked example. This script is scoped to that run.
+
+Read results/game_plan_3/phase1_analysis/report.md. Keep the tables, chart and example records together. For a second analysis use --out results/game_plan_3/phase1_analysis_repeat. Existing folders are never overwritten.
