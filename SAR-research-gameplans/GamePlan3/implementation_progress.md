@@ -2,9 +2,21 @@
 
 [Overview](README.md) / [Experimental design](experimental_design.md)
 
+## 27 December 2026 | Step 1.6 controlled execution
+
+**Step 1.6 complete. Step 1.7 analysis is next.**
+
+- The Mac ran one serial experiment at Git HEAD `dba1fc592a4bca5feb94c42b856145e0d3c62031`. The Step 1.4 plan checksum matched and only Git HEAD differed in the settings. No fingerprinted source changes. Step 1.6 added scripts/game_plan_3/phase1_controlled.py and unittests/test_phase1_controlled.py and updated the scripts guide and this log.
+- All 911 tests passed in 274.499 seconds, including the previous 906 and five new tests. See regression_step1_6.txt.
+- Output directory `results/game_plan_3/controlled_20261227_174417/`. Execution took 2,136.49 seconds. Preserve the raw files and controlled_review.zip.
+- Reran the export audit on the supplied ZIP. All four recorded file checksums matched. The 9,450 planned cases have 47,250 unique policy outcomes, 189,000 checkpoint records and 47,250 paired comparisons. Of these, 22,735 had a different choice and 24,515 matched through termination. No physical mismatch was flagged.
+- All 230 pilot outcomes, 920 checkpoint rows and 230 paired records appeared unchanged in the full exports. Do not append pilot results.
+- Direct comparison with archived Group B E0 found exact matches on the source episode links and eight checked fields for all 18,900 S2/S3 outcomes. This check does not cover full historical trajectories. On C1-C6, S2 detected 7,659 of 8,100 and S3 detected 6,852 of 8,100. S3 minus S2 was -9.963 percentage points and +1,877.26 mean penalized distance units.
+- Step 1.7 will estimate the five paired contrasts and interaction with seed-block uncertainty, report C0 separately and distinguish first observations from repeat detections. Inspect first-divergence records before interpreting mechanisms.
+
 ## 27 December 2026 | Step 1.5 integrated pilot
 
-**Step 1.5 complete. Step 1.6 has not started.**
+**Step 1.5 complete.**
 
 - The Mac regression log `regression_step1_5.txt` shows all 906 tests passed in 268.401 seconds. All 900 previous tests and six new pilot tests were present.
 - The Mac run at `results/game_plan_3/pilot_20261227_172332/` used Git HEAD `63366ca9b5947d2b202cb829f37bd25a7c9b2442`. Only Git HEAD differed from the saved Step 1.4 settings. All source fingerprints and both references to the plan checksum matched.
