@@ -25,3 +25,12 @@ The advisor discussion established priorities. The detailed comparisons below ar
 - Determine whether learning how much to trust a map changes decisions beyond a fixed initial mixture followed by Bayesian updates. Show a distinct prediction before adding a new method.
 - Select the learning algorithm and state representation after checking the public policy interface and literature.
 - Agree on the extent of SAREnv transfer and the eventual publication claim with the advisor.
+
+## 26 December 2026 | Phase 1 decisions approved before coding
+
+1. Keep new policies under `adaptive_uav_sar/game_plan_3/`. The historical compatibility check hashes every Python file in the original strategy directory. Record the additional code revision separately when running Phase 1.
+2. Use one configurable greedy strategy for C-A, C-B and C-C. Keep S2 and S3 unchanged. With frozen masses, C-A can change S2's order through current-position tie-breaking.
+3. Track completed regions inside the policy. Only a confirmed sweep advances the cycle. Preserve all neighboring masses when filtering candidates.
+4. Keep C-D in the tests. It updates belief while following S2's fixed schedule.
+5. In Step 1.3, wrap decisions for compact first-divergence records and check that recording leaves flights unchanged.
+6. Plan fresh runs of all five policies after checking archive identity and pilot runtime. Keep historical outputs unchanged and count each matched case once even when it has multiple labels.
