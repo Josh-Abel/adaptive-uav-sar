@@ -2,6 +2,21 @@
 
 [Overview](README.md) / [Experimental design](experimental_design.md)
 
+## 27 December 2026 | Step 1.3 decision diagnostics
+
+**Step 1.3 complete.** Josh ran all 17 diagnostic tests locally in 0.036 seconds. The full local suite passed 882 tests in 269.248 seconds with no failures, errors or skips. Comparing test names in `regression_step1_2.txt` and `regression_step1_3.txt` confirmed that all 865 previous tests ran and the only additions were the 17 diagnostics. The same plotting warnings and expected command-line validation messages appeared in both runs. The local Git revision was not captured in the log.
+
+**Next is Step 1.4.** Verify the historical inputs in the execution environment and prepare the matched runner and exports. The pilot, controlled comparison and historical replication remain pending.
+
+**Implementation baseline.** The base is GitHub revision `6a1957bb578386038bf326851a3a684229a0c19e` with the Step 1.2 package. These changes are uncommitted.
+
+- Added `adaptive_uav_sar/game_plan_3/decision_diagnostics.py` and `unittests/test_phase1_diagnostics.py`. Updated this progress record. No simulator, original strategy or historical archive changes.
+- Use `DecisionRecorder(name)` as the strategy with the matching simulator strategy name. After the run, call `summarize_flight(map_id, recorder, result)` before reusing the recorder. Keep the returned trace and release the full result. For each ordered pair in `PAIRS`, call `first_divergence(left, right)`. Save only the returned comparison for long-term analysis.
+- The recorder delegates each decision once. Map identity, target and sensor seed are joined after the flight. Each trace retains public regional views and cumulative fingerprints of movements and observations. The case identifiers and prefix counts locate the preceding events on replay. Full cell histories are not copied into the trace.
+- A paired record distinguishes a different choice, identical choices through termination and a physical mismatch requiring investigation. Mismatched inputs raise an error. Decision numbers start at 1. Scores include all neighbors. S2 uses its launch position for ranking. The deciding field compares the two chosen regions within each policy. A close score is flagged for review without changing the ranking. These records alone cannot establish which individual miss caused a change.
+- Worked unit example on a 4 by 4 grid. C-A and C-B both select region 3. The two transit misses reduce the unnormalized mass of region 0 from 0.25 to 0.05 for C-B. Region 1 retains 0.20. After six observations, C-B selects 1 and C-A selects 0 at decision 2. This is a test fixture, not a historical result.
+- Workspace checks on Python 3.12.16 with NumPy 2.3.5 passed 17 diagnostic tests, 17 control tests and 111 selected existing tests. No controlled comparison was run.
+
 ## 27 December 2026 | Step 1.2 complete
 
 Josh ran the tests locally. The focused suite passed all 17 tests in 0.035 seconds. The full discovery run passed all 865 tests in 458.736 seconds, including the same 17 controls and 848 existing tests. No failures, errors or skips were reported. Evidence is in `regression_step1_2.txt` and the focused test output. The local Git revision was not recorded in the test log.
