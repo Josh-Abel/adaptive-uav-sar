@@ -2,13 +2,27 @@
 
 [Overview](README.md) / [Experimental design](experimental_design.md)
 
+## 27 December 2026 | Step 1.5 integrated pilot
+
+**Step 1.5 complete. Step 1.6 has not started.**
+
+- The Mac regression log `regression_step1_5.txt` shows all 906 tests passed in 268.401 seconds. All 900 previous tests and six new pilot tests were present.
+- The Mac run at `results/game_plan_3/pilot_20261227_172332/` used Git HEAD `63366ca9b5947d2b202cb829f37bd25a7c9b2442`. Only Git HEAD differed from the saved Step 1.4 settings. All source fingerprints and both references to the plan checksum matched.
+- Verified the checksums in both batch summaries in `pilot_review.zip`. Both runs used the same 46 cases as the workspace in the same order. All six outcome, checkpoint and divergence files matched the workspace byte for byte. All 92 pilot baseline checks passed on the eight archived fields. This is a pilot validation only.
+- Stress batch 2.50 seconds, timing batch 9.95 seconds. The Mac projection is approximately 37 minutes serial and 190 MiB of raw exports. Prefer serial execution given the measured runtime. Allow extra time for setup and auditing. No pilot rows should be appended to the full comparison.
+
+**Workspace implementation and earlier checks.** The runner and approved Step 1.4 plan are unchanged. Added `scripts/game_plan_3/phase1_pilot.py` and `unittests/test_phase1_pilot.py`. No additional dependencies. The helper runs only the selected cases and packages its outputs. The existing Step 1.4 workspace preparation was used with Python 3.12.16 and NumPy 2.3.5, based on 6a1957bb578386038bf326851a3a684229a0c19e with the research additions through Step 1.4.
+
+- Fixed four stress cases before execution. C0_R017_C019_1000 checks a low-probability reference target. C1_R034_C054_1017 checks zero target-cell support. C2_R060_C077_1017 and C6_R020_C029_1017 check zero regional support. Seed 1017 misses the first three target attempts.
+- Timing batch uses six other cases per map, selected without replacement by sorting case IDs on SHA-256 of `gp3-step15-v1/` plus the ID and taking the first six per map. Timing excludes archive loading, the separate stress cases, post-run auditing and ZIP creation. The serial projection multiplies measured timing batch seconds and uncompressed export sizes by 9450/42. This is a planning estimate for the same machine, not a performance study.
+- The first workspace run completed 46 matched cases, 230 flights, 920 checkpoint rows and 230 paired diagnostics. All 92 historical S2/S3 checks passed on the eight archived fields. This does not verify each historical movement. There were 123 different choices and 107 identical observed sequences through termination, with no physical prefix mismatch. In C0_R017_C019_1000, decision 7 at distance 2568.32, S3 chose region 6 again while C-B excluded 6 and chose 17. Do not infer policy effectiveness from the pilot.
+- Both workspace runs produced byte-identical outcomes, checkpoints and diagnostics. The timing batches took 19.87 and 17.79 seconds, projecting 1.24 and 1.11 serial hours and about 190 MiB of raw exports. All 58 Phase 1 tests passed, including six new checks, and all 169 tests available in the workspace passed.
+- After moving the helper, all 6 pilot tests, 58 Phase 1 tests and 169 available workspace tests passed again. The existing Step 1.4 plan was accepted. Both batches matched the original run byte for byte across all ten batch files, including run configurations, case order and exports. Timing and projections vary. The helper and the new package markers under scripts are outside the fingerprinted directories.
+- From the root, run the Phase 1 tests and `python -m scripts.game_plan_3.phase1_pilot`. The helper reads the existing local plan, writes a new timestamped directory under `results/game_plan_3/` and prints the path to `pilot_review.zip`. Retain the original plan and all archive files. A failed run leaves partial files for investigation.
+
 ## 27 December 2026 | Step 1.4 preparation and matched runner
 
-**Step 1.4 complete.** Local preparation and regression passed. Step 1.5 is next. The pilot and full controlled experiment have not started.
-
-Josh ran the 18 focused tests in 0.402 seconds. The full suite passed 900 tests in 271.687 seconds, including all 882 previous tests and the 18 new tests. No failures, errors or skips. Evidence is in `regression_step1_4.txt`.
-
-The uploaded `summary.json` checksums match both local plan files. The 9,450 unique case IDs and their source links match the independently prepared CSV byte for byte. Each map has 1,350 cases. The archive, simulator settings, sensor, policies, ordered comparisons and deadlines match. Only environment metadata differs. The Mac used Python 3.11.18 and NumPy 2.4.6 with Git HEAD `6f7e39d611e6e11ff4e2364b30539b8f106e90df`. All 22 shared Python files matched by hash. The Mac recorded two additional source files, conventional_coverage.py and bayesian_updating.py. Keep the local plan under `results/game_plan_3/phase1_plan/` for the pilot. No historical outcome reproduction is claimed.
+**Step 1.4 complete.** Local checks passed, including 18 focused tests and all 900 regression tests in 271.687 seconds. The local plan matched the workspace cases.csv byte for byte. Both local file checksums passed. All 22 shared Python source hashes agreed. The Mac had two additional files, conventional_coverage.py and bayesian_updating.py. Local Python 3.11.18 and NumPy 2.4.6, Git HEAD 6f7e39d611e6e11ff4e2364b30539b8f106e90df. Keep the local plan for execution.
 
 **Earlier workspace preparation.** Based on GitHub revision `6a1957bb578386038bf326851a3a684229a0c19e` plus the Step 1.2 and 1.3 packages. The new files are uncommitted.
 
@@ -20,7 +34,7 @@ The uploaded `summary.json` checksums match both local plan files. The 9,450 uni
 - Later, the separate run command accepts a plan and explicit case IDs or the entire scope. It processes one matched case at a time. Each new run directory records settings, scalar outcomes, checkpoint metrics and first-divergence JSON lines. A summary is written last. Interrupted runs leave partial files and require a new directory. There is no automatic resume. The original plan can be used for disjoint case batches.
 - The runner checks S2/S3 against eight historical fields. Distance differences above 1e-8 units, unequal discrete outcomes, unexpected terminations and mismatched physical prefixes stop the run. A pass for these fields alone does not establish complete trajectory equivalence.
 - Checkpoint counts include events at the deadline and retain the last counts after stopping. The still_searching indicator is true only when the recorded flight continues beyond the deadline. Revisit counts include repeated selections even if the sweep is interrupted. First and later hits use all outcomes as the denominator. For a second opportunity after a miss, restrict to first_miss and count repeat_opportunity.
-- Step 1.5 will select pilot cases, check baseline reproduction and measure runtime and storage before choosing a full execution schedule.
+- Next, review local regression and preparation outputs. Step 1.5 will select pilot cases, check baseline reproduction and measure runtime and storage before choosing a full execution schedule.
 
 ## 27 December 2026 | Step 1.3 decision diagnostics
 
