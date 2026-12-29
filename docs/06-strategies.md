@@ -2,7 +2,7 @@
 
 [Documentation home](README.md)
 
-A search policy chooses which region to visit next. The simulator handles movement, sensing, updates and termination. The seven experimental conditions use three concrete policy classes.
+A search policy chooses which region to visit next. The simulator handles movement, sensing, updates and termination. The seven original experimental conditions use three concrete policy classes. A separate [Game Plan 3 runner](17-phase1-controls.md) adds C-A, C-B and C-C through ControlledGreedyStrategy. C-D is test-only. All retain the same movement and sensor implementation.
 
 ## Implemented conditions
 

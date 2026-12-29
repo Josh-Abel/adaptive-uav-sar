@@ -2,7 +2,11 @@
 
 A modular Python simulator for studying how drone search strategies recover from inaccurate initial probability maps in wilderness search and rescue (SAR). This research is conducted with Prof. Franz Kurfess.
 
-Imagine a drone receives a map of likely locations for a missing person. The map may be wrong. Can updating it after unsuccessful searches help the drone find the person within its travel budget?
+**How should a UAV divide a limited flight budget between searching new regions and revisiting earlier ones when the initial probability map is wrong and the sensor can miss the target?**
+
+[Game Plan 3](SAR-research-gameplans/GamePlan3/README.md) · [Phase 1 findings](SAR-research-gameplans/GamePlan3/phase1_experimental_findings.md) · [Run the study](scripts/game_plan_3/README.md)
+
+On six corrupted versions of one synthetic landscape, Bayesian greedy search detected 94.33% of selected cases with a full sweep cycle and 84.59% with unrestricted revisits. The next experiment checks how sensor randomness affects the comparison. These results apply to the selected coordinates and fixed maps.
 
 ## How it works
 
@@ -77,7 +81,7 @@ python -m adaptive_uav_sar.experiments.manifest \
   --output-dir results/phase6_pilot_manifest
 ```
 
-This creates the nine-file experiment plan, with 22,380 requested analysis conditions and 6,654 verified physical episodes in the current pilot. The command runs representative equivalence checks, not the pilot itself. See [experiment preparation](docs/12-experiment-preparation.md) and the [manifest guide](docs/13-experiment-manifest.md). Use a new output directory.
+This creates the nine-file experiment plan, with 22,380 requested analysis conditions and 6,654 verified physical episodes in the Game Plan 2 pilot. The command runs representative equivalence checks, not the pilot itself. See [experiment preparation](docs/12-experiment-preparation.md) and the [manifest guide](docs/13-experiment-manifest.md). Use a new output directory.
 
 ### Execute a validation batch
 
@@ -174,7 +178,11 @@ adaptive-uav-sar/
     docs/
     SAR-research-gameplans/GamePlan1/
     SAR-research-gameplans/GamePlan2/
+    SAR-research-gameplans/GamePlan3/
+    scripts/game_plan_3/
+    analysis/
     adaptive_uav_sar/
+        game_plan_3/
         run_simulation.py
         run_experiments.py
         scenario_preparation.py
@@ -199,9 +207,13 @@ The synthetic simulator runs independently of [SAREnv](https://github.com/namurp
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
+Game Plan 3 Phase 1 is complete. The Mac regression passed 922 tests. The study ran 47,250 flights and reproduced 18,900 historical S2/S3 outcomes on eight checked fields. See the [Phase 1 guide](docs/17-phase1-controls.md).
+
+### Historical Game Plan 2 study
+
 Phase 6 of Game Plan 2 has completed the controlled experiment, audit and analysis. See [experimental findings](SAR-research-gameplans/GamePlan2/experimental_findings.md) for the scientific interpretation and [controlled analysis guide](analysis/CONTROLLED_ANALYSIS.md) for reproduction instructions.
 
-The controlled run completed 66,540 physical episodes (223,800 reconstructed requests), with 62,378 detections, 4,162 budget-exhausted searches and no infrastructure errors. The audit passed; all 6,654 overlapping pilot episodes reproduced exactly. The 14 focused controlled-analysis tests passed locally. The last reported full regression was 834 tests, before these new analysis tests were added.
+The controlled run completed 66,540 physical episodes (223,800 reconstructed requests), with 62,378 detections, 4,162 budget-exhausted searches and no infrastructure errors. The audit passed; all 6,654 overlapping pilot episodes reproduced exactly. The 14 focused controlled-analysis tests passed locally. The full regression at that checkpoint was 834 tests, before these new analysis tests were added.
 
 ### Historical pilot milestone
 

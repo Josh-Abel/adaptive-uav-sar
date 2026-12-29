@@ -1,10 +1,10 @@
 # Game Plan 3 | When should a search UAV revisit a region?
 
-**Josh Abel · Research with Prof. Franz Kurfess · 25 December 2026**
+**Josh Abel · Research with Prof. Franz Kurfess · 28 December 2026**
 
 A second pass can find someone the sensor missed. It also costs flight distance that could have given someone elsewhere a first chance of being found. We study how a single UAV should make that choice when its starting map is wrong.
 
-**Start here.** Phase 0 is complete. Phase 1 begins with a controlled comparison on the original landscape. No Game Plan 3 experiments have been run at this checkpoint.
+**Phase 1 complete.** Read the [experimental findings](phase1_experimental_findings.md) and [technical guide](../../docs/17-phase1-controls.md). Phase 2 will check exact sensor expectations.
 
 | Document | What it covers |
 |---|---|
@@ -15,8 +15,8 @@ A second pass can find someone the sensor missed. It also costs flight distance 
 | [Literature review](literature_review.md) | Starting references and questions for the expanded review |
 | [Implementation progress](implementation_progress.md) | Current checkpoint and the next task |
 
-### First comparison
+### Why the map matters
 
-Keep the Bayesian updates and the regional scoring rule identical. Let one policy revisit any region (S3). Require the other to finish a cycle before revisiting (C-B). Measure how often the target gets a first observation, then how often repeat observations lead to detection. Repeat with frozen probabilities to determine how the effects depend on the scheduling rule.
+With Bayesian updating, unrestricted search trailed full cycles by 4.96 points on the reference map and 9.74 points averaged over the corrupted maps. The difference varied by corruption. Future studies will compare performance on each reference landscape with performance under matched errors.
 
 The [Game Plan 2 findings](../GamePlan2/experimental_findings.md) remain the historical record. Use the [project README](../../README.md) for simulator setup.

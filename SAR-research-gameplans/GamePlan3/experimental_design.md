@@ -1,5 +1,7 @@
 # Experimental design
 
+**Status, 28 December 2026.** Phase 1 is complete. The original protocol follows. The subsequent [findings](phase1_experimental_findings.md) distinguish the planned contrasts from the exploratory comparison with C0. For future independent landscapes, a proposed secondary endpoint is the within-landscape change in each scheduling contrast from reference to corrupted map. Use the same target population and weights within each pair. Finalize this before new evaluation.
+
 [Overview](README.md) / [Roadmap](game_plan_3.md) / [Decision log](research_decisions.md)
 
 The Phase 1 protocol below is the starting specification. Later sections define the intended tests. Record changes before evaluating the affected policies.

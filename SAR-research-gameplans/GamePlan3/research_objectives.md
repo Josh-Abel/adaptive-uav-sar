@@ -1,5 +1,11 @@
 # Research objectives
 
+**Primary question, 28 December 2026.** How should a UAV divide a limited flight budget between searching new regions and revisiting earlier ones when the initial probability map is wrong and the sensor can miss the target?
+
+We study recovery through action. Can a policy reach an underestimated target, detect it within budget and limit the loss relative to its own reference-map performance? Track belief rank and mass as evidence about the mechanism. A planner may succeed even when an incorrect zero remains zero.
+
+[Phase 1 findings](phase1_experimental_findings.md) motivate matched comparisons on independent landscapes. Evaluate absolute success alongside degradation so a weak policy that ignores every map cannot appear strong simply because its performance never changes.
+
 [Game Plan 3](README.md) / [Experimental design](experimental_design.md)
 
 ## Starting evidence

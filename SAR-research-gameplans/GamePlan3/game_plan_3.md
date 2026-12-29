@@ -2,7 +2,7 @@
 
 [Overview](README.md) / [Progress](implementation_progress.md)
 
-Phase numbers identify work areas. Start Phase 1 first. Begin literature and map design in parallel. Verify the sensor calculation as the second experimental phase. Keep the final test landscapes unseen until the conventional and learned policies are frozen.
+Phase numbers identify work areas. Phase 1 is complete. Phase 2 is next. Begin literature and map design in parallel. Verify the sensor calculation as the second experimental phase. Keep the final test landscapes unseen until the conventional and learned policies are frozen.
 
 ## Phase 0 | Finalize the plan
 
@@ -11,6 +11,8 @@ Review the historical findings, advisor guidance and independent critique. Recor
 **Complete.** The research questions, controls and scope are documented.
 
 ## Phase 1 | Separate updating from revisit rules
+
+**Complete.** See the [paired findings](phase1_experimental_findings.md). The main research question now concerns how to schedule revisits under unreliable initial maps.
 
 Use the original C0-C6 maps. Add matched frozen and updated scoring controls, keep S2 and S3 intact, and trace the first decision where paired routes differ. Use sampled detection throughout this phase.
 

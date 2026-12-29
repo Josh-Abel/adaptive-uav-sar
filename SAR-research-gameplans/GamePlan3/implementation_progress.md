@@ -1,5 +1,9 @@
 # Implementation progress
 
+## 28 December 2026 | Phase 1 closeout
+
+The [findings](phase1_experimental_findings.md) record the matched results, exploratory map comparison, support breakdown and limitations. Josh selected regional decision-making under incorrect initial maps as the main research direction. Documentation only. No new flights or changes to the original protocol. Next experimental work is Phase 2 sensor verification.
+
 [Overview](README.md) / [Experimental design](experimental_design.md)
 
 ## 27 December 2026 | Step 1.7 analysis

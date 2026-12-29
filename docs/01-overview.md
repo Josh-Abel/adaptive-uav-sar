@@ -6,7 +6,7 @@
 
 A drone searching for a missing person often begins with incomplete information. A probability map tells it which locations seem most promising. If that map is inaccurate, the drone may spend its limited flight budget searching the wrong areas.
 
-Our question is whether the drone can recover from those errors by updating its map as it searches. We use a synthetic environment so we can control the map error, the target location and the sensor accuracy, and compare different strategies fairly.
+How should a UAV divide a limited flight budget between searching new regions and revisiting earlier ones when the initial probability map is wrong and the sensor can miss the target? A missed cell with zero initial probability keeps zero weight under our Bayesian update. A UAV can still find someone there while crossing the cell or sweeping the region. We measure target observation and detection separately from belief change. See [Phase 1 controls](17-phase1-controls.md). We use a synthetic environment so we can control the map error, the target location and the sensor accuracy, and compare different strategies fairly.
 
 ## The whole setup
 
@@ -68,7 +68,7 @@ At Step 6.9, 45 distinct physical targets are matched against all seven maps. Th
 
 The full pilot has completed and passed its final audit. Batch execution, safe resumption, parallel workers and deterministic analysis exports are implemented. The aggregate physical detection rate is 6,492 / 6,654 (97.57%); this is a descriptive workload statistic, not a matched strategy comparison. Read [batch execution](14-batch-execution.md) and [batch results and audit](15-batch-results-and-audit.md). The current simulator does not train a machine learning model, fly a real UAV or coordinate multiple UAVs.
 
-## Phase 6 research status
+## Historical Game Plan 2 Phase 6 results
 
 The controlled experiment and analysis are complete: 30 sensor seeds, 66,540 physical episodes, 223,800 reconstructed requests, and no infrastructure errors. The physical workload detection rate was 93.75%; use matched scientific populations rather than this workload rate to compare policies.
 

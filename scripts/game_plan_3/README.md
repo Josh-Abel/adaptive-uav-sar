@@ -1,5 +1,17 @@
 # Game Plan 3 scripts
 
+[Study guide](../../docs/17-phase1-controls.md) / [Findings](../../SAR-research-gameplans/GamePlan3/phase1_experimental_findings.md)
+
+## Step 1.4 preparation
+
+Run from the repository root using the original local Phase 6 archive. If the verified plan already exists, keep it. For a new checkout with the required archive, prepare the plan once.
+
+```bash
+python -m adaptive_uav_sar.game_plan_3.phase1 prepare --results results --out results/game_plan_3/phase1_plan
+```
+
+The published Step 1.7 analysis is tied to the original verified Step 1.6 export. A fresh rerun produces its own provenance and may have a different summary hash. Preserve both versions and verify them independently.
+
 ## Step 1.5 pilot
 
 From the repository root, activate the same environment used for Step 1.4. Keep the original results and the prepared plan in place. Run each command separately and check for success before continuing.

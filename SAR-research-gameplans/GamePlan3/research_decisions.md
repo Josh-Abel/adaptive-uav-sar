@@ -1,5 +1,11 @@
 # Research decisions
 
+## 28 December 2026 | Research direction after Phase 1
+
+Josh selected regional search decisions under incorrect probability maps as the primary focus. Retain belief recovery as a supporting question. Compare first observations and repeat opportunities when the map misplaces mass, exaggerates confidence or excludes the target. The C0 comparison and support breakdown in the [findings](phase1_experimental_findings.md) are exploratory. The original protocol remains intact. Future experiments should define map-specific comparisons before evaluation.
+
+Phase 2 remains sensor verification. Independent landscapes and conventional comparators come before learning. No decision has been made to require a learned method, hierarchical RL or multiple UAVs.
+
 [Overview](README.md) / [Protocol](experimental_design.md)
 
 ## 25 December 2026 | Planning baseline
