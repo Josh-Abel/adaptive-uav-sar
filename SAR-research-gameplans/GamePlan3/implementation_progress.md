@@ -1,12 +1,60 @@
 # Implementation progress
 
+## 30 December 2026 | Step 2.4 independent validation
+
+**Workspace validation passed. Mac reproduction pending.** Use the [runner](../../scripts/game_plan_3/phase2_validation.py), [independent sampling module](../../scripts/game_plan_3/phase2_sampling.py) and [tests](../../unittests/test_exact_validation.py). The trajectory builder now also supports C-A and C-C. The original simulator, policies, Phase 1 runner and experiment archives are unchanged.
+
+### Protocol
+
+- Start from the verified Phase 6 results and Phase 1 controlled_20261227_174417 export. Check the archived source hashes, file and array identities, shared baseline fields and S6 Group B E0 aliases. The 600 redundant S6 label rows are excluded only after source identity and outcome checks. The validation is a separate run with its own runtime record. It does not resume the Mac plan.
+- V1 compares ordinary flights to the all-miss route through the hit or exhaustion. Check movements, observed cells, phases, decisions, sweeps, eligible updates and public regional masses. Exclude the hit from negative updates. Compare distances within 1e-8 and regional probabilities within 1e-12, with zero relative tolerance. Discrete fields must match exactly.
+- V2 compares high, low positive and zero-support placeholder cells where possible, substituting the median positive cell when needed. Repeat the first placeholder with another sensor seed. Keep target-specific metadata out of physical comparisons. Three placeholders per map and policy provide a diagnostic check, not an exhaustive test of every possible location.
+- V3 reconstructs first-success attempts for seeds 1000-1029. Match success, attempt and observation counts, first observation, hit and terminal distances, full failure penalties and available detection checkpoints. S6 has no archived Phase 1 checkpoints. A historical outcome does not contain a complete route.
+- V4A uses one million Philox streams (seed 24002401), sampling a fresh uniform draw for each surviving trial. The resulting first-hit histogram is shared across 1,260 schedules. The 99% DKW bound is 0.00162762363. Apply it to cumulative probabilities and normalized AUC, twice that bound to later hits, 20,000 times it to distance and max(K-1, 0) times it to attempts. The numerical comparison allows 1e-12 for rounding.
+- V4B uses eight disjoint 200-seed blocks from 24010000 through 24011599. Select the first distinct eligible schedule in sorted order for each role before sampling. S2 supplies two and three-plus observations, S6 transit and early first observations (at most 2,000), S3 unseen and late first observations (at least 15,000), C-B zero support and a single observation. The archive has no single-observation S2 case. Require exact seeded outcomes and distance agreement within 1e-8 for every flight. Check detection and penalized distance means with a separate 99% DKW bound corrected across eight cases. The two 99% guarantees are separate.
+- Run V1 through V4 for S2, S6, S3 and C-B first. Extend V1 through V3 to C-A and C-C only after initial validation passes. Keep any failed run and investigate it without changing seeds or thresholds.
+
+### Workspace evidence
+
+Python 3.12.16, NumPy 2.3.5, six workers. No Git HEAD was available in the workspace. All 24 historical source hashes matched. The protocol records the Phase 2 code hashes. The first input check stopped before sampling because the CSV reader supplied strings to the numerical comparison. After converting the distance fields, the complete run passed with unchanged thresholds and seeds.
+
+| Check | Workspace result |
+|---|---|
+| V1 | 274 matched prefixes, including 37 transit hits and 125 sweep hits |
+| V2 | 42 map-policy combinations across six policies, no unexpected differences |
+| V3 | 37,800 initial and 56,700 total matched outcomes, 189,000 checkpoint checks, maximum distance error 0 |
+| V4A | 13,860 checks passed. Largest detection discrepancy 0.0331 percentage points vs 0.1628 allowed. Largest distance discrepancy 6.61 vs 32.55 allowed |
+| V4B | 1,600 individual reconstructions matched with zero distance error. All 16 aggregate checks passed. Largest differences 2.50 percentage points and 635.58 distance units vs limits of 13.58 and 2,716.20 |
+
+The output hashes and the eight production means for both metrics were checked separately. The workspace passed all 25 new tests, all 61 exact evaluation tests and 167 tests in the available subset overall. On the Mac, expect 983 if the 958-test baseline is unchanged.
+
+### Reproduction
+
+From the repository root with the existing environment activated, run `python -m unittest discover -s unittests -p 'test_exact_validation.py' -v` and the full regression. Then run `python -m scripts.game_plan_3.phase2_validation --out results/game_plan_3/phase2_validation_01 --workers 4`. Choose a fresh output name for any rerun. Keep the original inputs in place. Review summary.json and the sibling ZIP ending in _review.zip. A failure leaves a traceback instead of a passing summary.
+
+These checks concern the archived sensor model and tested policies. V4B covers C0, C1 and C2 only, while V1 through V3 cover C0 through C6. The million shared streams are not independent across schedules. Step 2.5 will calculate the controlled policy comparisons after Mac reproduction.
+
+## 30 December 2026 | Step 2.3 all-miss trajectories
+
+**Step 2.3 complete.** The Mac log regression_step2_3.txt confirmed 958 tests passing in 269.522 seconds, including every previous test and the 18 trajectory additions. The new [trajectory module](../../adaptive_uav_sar/exact_evaluation/trajectory.py) calls the existing simulator with a fresh S2, S6, S3 or C-B policy. Only the diagnostic sensor's detection outcome changes. Its configured probability still drives eligible negative updates. The sampled simulator, existing source fingerprints and historical archives remain untouched.
+
+Call `build_all_miss_trajectory(policy, config, prior, p_assumed=0.8, placeholder_target=cell)` with the original prepared prior and both original masks when supplied. Use `trajectory.distances(cell)` for actual observation distances or `trajectory.evaluate(cell, p_true=0.8, checkpoints=(5000, 10000, 15000, 20000))` for expectations. The placeholder must be valid. Its private summaries and observation probabilities are excluded from route comparisons. Never supply the result to the policy.
+
+The generator rejects a perfect assumed sensor because the simulator cannot record a forced miss at a certain detection. It rejects incomplete routes including no progress, route failure and impossible observations. Scoring a valid schedule at a physical probability of one remains possible.
+
+**Evidence.** Python 3.12.16 and NumPy 2.3.5. All 24 original source files listed in the archived Phase 1 plan matched their SHA-256 values in the workspace. The [18 new tests](../../unittests/test_exact_trajectory.py) passed, along with 124 related tests including Step 2.2. No Git revision was recorded for this local package.
+
+On a 4 by 4 fixture, each of the four policies matched the ordinary seed 1017 flight through its fourth target observation. Comparisons included movement, sensing positions and phases, selected regions, selection masses and pre-hit belief snapshots. Separate tests varied the placeholder and sensor seed. These checks support reuse on the tested fixtures only. No historical experiment was rerun.
+
+**Next.** Step 2.4 will check the historical inputs and prefixes, reconstruct seeded outcomes, and compare expectations with independent Monte Carlo samples under prespecified tolerances. Full historical route reuse and the supplementary review's numerical estimates remain unverified.
+
 ## 30 December 2026 | Phase 2, Steps 2.1 and 2.2
 
 Step 2.1 established the prefix argument for deterministic policies with a stationary target, independent trials, no false positives and identical continuing observations. A diagnostic miss must preserve the Bayesian likelihood. Route reuse still needs simulator validation.
 
 Step 2.2 adds [evaluate_schedule](../../adaptive_uav_sar/exact_evaluation/expectations.py) and [unit tests](../../unittests/test_exact_expectations.py) outside the historical source fingerprints. Score one cell's ordered observation distances with a positive budget and a physical detection probability. Include the budget endpoint and count each distinct observation once. The full detection curve gives normalized AUC independently of the penalized distance calculation.
 
-All 18 focused tests passed in the Python 3.12.16 workspace, including enumeration of short sensor sequences. Mac regression is pending. No simulator changes or new flights. Step 2.3 will construct all-miss trajectories and test their physical prefixes and target independence.
+All 18 focused tests passed in the Python 3.12.16 workspace, including enumeration of short sensor sequences. The Mac regression log regression_step2_2.txt recorded 940 tests passing in 272.879 seconds. All 922 previous test names were retained and the 18 additions belonged to the evaluator. No simulator changes or new flights in Step 2.2.
 
 ## 28 December 2026 | Phase 1 closeout
 
