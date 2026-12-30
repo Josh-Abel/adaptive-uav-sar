@@ -1,5 +1,13 @@
 # Implementation progress
 
+## 30 December 2026 | Phase 2, Steps 2.1 and 2.2
+
+Step 2.1 established the prefix argument for deterministic policies with a stationary target, independent trials, no false positives and identical continuing observations. A diagnostic miss must preserve the Bayesian likelihood. Route reuse still needs simulator validation.
+
+Step 2.2 adds [evaluate_schedule](../../adaptive_uav_sar/exact_evaluation/expectations.py) and [unit tests](../../unittests/test_exact_expectations.py) outside the historical source fingerprints. Score one cell's ordered observation distances with a positive budget and a physical detection probability. Include the budget endpoint and count each distinct observation once. The full detection curve gives normalized AUC independently of the penalized distance calculation.
+
+All 18 focused tests passed in the Python 3.12.16 workspace, including enumeration of short sensor sequences. Mac regression is pending. No simulator changes or new flights. Step 2.3 will construct all-miss trajectories and test their physical prefixes and target independence.
+
 ## 28 December 2026 | Phase 1 closeout
 
 The [findings](phase1_experimental_findings.md) record the matched results, exploratory map comparison, support breakdown and limitations. Josh selected regional decision-making under incorrect initial maps as the main research direction. Documentation only. No new flights or changes to the original protocol. Next experimental work is Phase 2 sensor verification.
