@@ -1,8 +1,31 @@
 # Implementation progress
 
+## 31 December 2026 | Step 2.5 controlled exact evaluation
+
+**Workspace experiment complete. Mac regression and reproduction pending.** The [runner](../../scripts/game_plan_3/phase2_experiment.py) reads the verified Phase 6 and Phase 1 archives and the Mac Step 2.4 validation folder. The [tables](../../scripts/game_plan_3/phase2_tables.py), [figures](../../scripts/game_plan_3/phase2_figures.py) and [tests](../../unittests/test_phase2_experiment.py) are separate from the fingerprinted simulator. The workspace used Python 3.12.16, NumPy 2.3.5 and Matplotlib 3.10.8. No Git HEAD was available here. See protocol.json for source and input hashes.
+
+### Design and audit
+
+- Regenerate 42 all-miss trajectories for S2, C-A, C-B, S3, C-C and S6 across C0 through C6. Preserve the original prepared priors, masks, sensor likelihood 0.8 and 20,000-unit mission budget. Check S6 physical invariance across maps.
+- Primary comparison uses the original 45 equally weighted coordinates per map. The 1,890 conditions include 1,620 on C1 through C6. Keep C0 separate. The 56,700 archived outcomes, 189,000 detection checkpoints and 13,860 shared analytical metrics from Step 2.4 matched.
+- Exploratory evaluation scores 420,000 cell-map-policy combinations. Verify that C0 matches every archived ground truth and sum over the full valid grid with fixed reference weights. Independently check detection and expected penalty by summing marginal gains over actual observation events. The reference distribution is used for evaluation only, except that C0 itself supplies the reference prior.
+- Use exact step curves, including ties and the budget boundary. Check integrated AUC, complement and first/later identities, paired contributions, both forms of the interaction and the historical decomposition. Generate the supplementary comparison only after saving independent tables. Historical sampling intervals remain in Phase 1. These exact expectations are conditional on one synthetic landscape.
+
+### Preliminary workspace results
+
+All four values from the supplementary review matched to two decimals on the selected targets. S2 detection was 96.75% and S3 detection was 84.41%. S3 minus S2 was -12.34 percentage points and +1,431.86 expected penalized distance units. Under full cycles C-B minus C-A was +0.130 points. The interaction was +66.948 points.
+
+On C1 through C6 the selected-target S3 minus C-B detection difference was -12.014 points. Relative to C-B, S3 lost 13.360 points from 38 unobserved combinations and 1.068 points from fewer opportunities elsewhere. It gained 2.414 points through additional opportunities. These include transit observations.
+
+With reference weights, S3 minus C-B changed from +3.426 points on C0 to -4.201 points on the six corrupted maps on average. S3 still had an advantage on four corrupted maps. C2 and C6 drove the average loss. This comparison is exploratory and does not establish a general threshold for map error.
+
+### Reproduction
+
+All 23 new tests and all 190 tests in the available workspace subset passed. The Mac baseline predicts 1,006 total tests. Run `python -m unittest discover -s unittests -p 'test_phase2_experiment.py' -v`, then the full regression. From the repository root run `python -m scripts.game_plan_3.phase2_experiment --out results/game_plan_3/phase2_exact_01`. Use a fresh output path for each execution. The default validation folder is results/game_plan_3/phase2_validation_01. Review report.md, audit.json and the sibling review ZIP. Preserve any failure evidence. Step 2.6 follows Mac verification.
+
 ## 30 December 2026 | Step 2.4 independent validation
 
-**Workspace validation passed. Mac reproduction pending.** Use the [runner](../../scripts/game_plan_3/phase2_validation.py), [independent sampling module](../../scripts/game_plan_3/phase2_sampling.py) and [tests](../../unittests/test_exact_validation.py). The trajectory builder now also supports C-A and C-C. The original simulator, policies, Phase 1 runner and experiment archives are unchanged.
+**Mac reproduction complete.** The Mac ran 983 tests in 279.645 seconds with no failures, skips or errors. All 958 existing tests and 25 new tests ran. The nine scientific output files matched the workspace byte for byte. Only execution metadata and its checksum differed. The Mac used Python 3.11.18, NumPy 2.4.6 and four workers at Git HEAD 4c49575b0d181b61e8c5e94f9147b8e9db2f2f97. The archive records the hashes of local code separately. Use the [runner](../../scripts/game_plan_3/phase2_validation.py), [independent sampling module](../../scripts/game_plan_3/phase2_sampling.py) and [tests](../../unittests/test_exact_validation.py). The trajectory builder now also supports C-A and C-C. The original simulator, policies, Phase 1 runner and experiment archives are unchanged.
 
 ### Protocol
 
