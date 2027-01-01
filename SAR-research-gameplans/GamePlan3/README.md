@@ -1,10 +1,10 @@
 # Game Plan 3 | When should a search UAV revisit a region?
 
-**Josh Abel · Research with Prof. Franz Kurfess · 28 December 2026**
+**Josh Abel · Research with Prof. Franz Kurfess · 1 January 2027**
 
 A second pass can find someone the sensor missed. It also costs flight distance that could have given someone elsewhere a first chance of being found. We study how a single UAV should make that choice when its starting map is wrong.
 
-**Phase 1 complete.** Read the [experimental findings](phase1_experimental_findings.md) and [technical guide](../../docs/17-phase1-controls.md). Phase 2 will check exact sensor expectations.
+**Phases 1 and 2 complete.** Read the [Phase 2 scientific report](phase2_experimental_findings.md), [exact evaluation guide](../../docs/18-exact-evaluation.md) and [Phase 1 findings](phase1_experimental_findings.md). Next comes the Phase 3 literature comparison.
 
 | Document | What it covers |
 |---|---|
@@ -17,6 +17,6 @@ A second pass can find someone the sensor missed. It also costs flight distance 
 
 ### Why the map matters
 
-With Bayesian updating, unrestricted search trailed full cycles by 4.96 points on the reference map and 9.74 points averaged over the corrupted maps. The difference varied by corruption. Future studies will compare performance on each reference landscape with performance under matched errors.
+On equally weighted selected coordinates the sampled S3 minus C-B gap was -4.96 percentage points on C0 and -9.74 on the corrupted maps. Exact evaluation gave -7.66 and -12.01 respectively. Under full-grid reference weights the corresponding gaps were +3.43 and -4.20. These populations answer different questions.
 
 The [Game Plan 2 findings](../GamePlan2/experimental_findings.md) remain the historical record. Use the [project README](../../README.md) for simulator setup.

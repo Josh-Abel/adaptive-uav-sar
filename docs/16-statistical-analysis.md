@@ -78,3 +78,7 @@ The completion summary is written last. A missing summary means incomplete outpu
 S2 fixed ranked search achieved 94.59% detection versus 85.33% for S3 adaptive greedy search on Group B at E0 across all maps. On C1-C6 the paired S3-minus-S2 success difference was -9.96 percentage points (95% seed-block interval -14.70 to -3.00). This comparison changes both updating and policy selection; it cannot isolate the causal effect of Bayesian updating. Flooring can improve recovery of unsupported regions but does not guarantee an optimal search. The selected maps and targets are fixed synthetic cases, not a representative real-world SAR sample.
 
 For the complete interpretation, see [experimental findings](../SAR-research-gameplans/GamePlan2/experimental_findings.md). For implementation details, see [controlled analysis guide](../analysis/CONTROLLED_ANALYSIS.md). Future RL/HRL work is a research direction, not part of the current implemented protocol.
+
+## Relationship to exact evaluation
+
+The historical bootstrap resamples shared seed streams and describes sensor sampling uncertainty conditional on the study inputs. [Game Plan 3 Phase 2](18-exact-evaluation.md) integrates those outcomes analytically under the verified model. Do not attach the historical intervals to the exact estimates. In a future study of independent landscapes, quantify variation across landscapes while preserving matched corruptions within each landscape.

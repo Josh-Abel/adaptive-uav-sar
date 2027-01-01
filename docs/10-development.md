@@ -137,3 +137,7 @@ python -m unittest discover -s unittests -p 'test_controlled_analysis.py' -v
 ```
 
 The controlled tests check seed-block and crossed resampling, reuse, balanced populations, failure denominators, Wilson intervals, common flooring cohorts, operational beliefs, termination, sensor diagnostics, checksum rejection, synthetic CSV validation and a synthetic analysis pipeline. They do not execute the real controlled experiment. The real controlled analysis was run locally and reviewed separately. Keep analysis code separate from simulation behavior; do not rerun audited experiments merely to update tables or documentation.
+
+## Phase 2 regression
+
+The 1 January 2027 Mac regression passed all 1,027 tests in 288.174 seconds, including 21 new exploratory tests. Run the full discovery command above for the current count. The [study commands](../scripts/game_plan_3/README.md) cover focused tests and optional archive-dependent reproduction. A passing unit suite alone does not verify archived flights.

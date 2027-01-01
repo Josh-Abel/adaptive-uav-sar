@@ -21,3 +21,7 @@ S2 repeats a fixed launch ranking. C-D tests that computing updates without read
 - [Analysis](../scripts/game_plan_3/phase1_analysis.py) expects the original controlled_20261227_174417 export. Keep the original summary and files together. The standard tables use first policy minus second for both detection and distance. Negative distance favors the first policy. Each pair uses the same map, target and seed. Resampling whole shared seed streams preserves those links.
 
 Read report.md in the generated phase1_analysis directory. See contrasts.csv for uncertainty and decision_fields.csv for the first ranking or eligibility difference. The decision records explain a pair's first split. They cannot show how the flight would have continued after an early hit. The exploratory reference-map comparison has a separate reproducible calculation in the findings.
+
+## Following the same policies through exhaustion
+
+The [Phase 2 guide](18-exact-evaluation.md) explains how to recover opportunities after an ordinary flight would stop. The [scientific report](../SAR-research-gameplans/GamePlan3/phase2_experimental_findings.md) compares exact expectations with these sampled results. C-D remains a regression control. S6 supplies a coverage comparator.

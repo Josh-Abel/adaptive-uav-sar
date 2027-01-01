@@ -85,3 +85,7 @@ python -m adaptive_uav_sar.belief_map_updating.bayesian_updating
 ```
 
 Check its `main()` settings before running; it can open a plot and save results. The current closed-loop engine uses `BeliefMap` and `observe_and_update`, not this older region-level script.
+
+## Two probabilities in exact evaluation
+
+The planner uses the assumed detection likelihood to update after a miss. The evaluator uses the true likelihood to assign probability to first hits along the resulting route. Both were 0.8 in Phase 2. Setting the planner likelihood to zero to force a failed search would also remove the negative evidence that changes later choices. The [exact evaluator](18-exact-evaluation.md) suppresses hits separately.

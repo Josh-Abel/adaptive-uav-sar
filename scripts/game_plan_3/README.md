@@ -60,3 +60,40 @@ python -m scripts.game_plan_3.phase1_analysis
 Expect 74 focused tests and 922 total on the unchanged Step 1.6 baseline. No flights are launched. The script checks the original controlled_20261227_174417 directory against its verified summary and reads only its exported records. The study-specific narrative uses the verified counts and a worked example. This script is scoped to that run.
 
 Read results/game_plan_3/phase1_analysis/report.md. Keep the tables, chart and example records together. For a second analysis use --out results/game_plan_3/phase1_analysis_repeat. Existing folders are never overwritten.
+
+## Phase 2 | Exact evaluation and independent validation
+
+Read the [guide](../../docs/18-exact-evaluation.md) and [scientific report](../../SAR-research-gameplans/GamePlan3/phase2_experimental_findings.md). The original Mac outputs use the suffix `_01`. You can inspect those directly. The commands below are optional reruns. Run from the repository root in the active project environment.
+
+### Tests without the archived experiments
+
+```bash
+python -m unittest discover -s unittests -p 'test_exact_*.py' -v
+python -m unittest discover -s unittests -p 'test_phase2_*.py' -v
+```
+
+### Recompute only the nine exploratory tables
+
+This reads the original verified Step 2.5 folder. It runs no flights. Use a fresh output name each time.
+
+```bash
+python -m scripts.game_plan_3.phase2_exploration \
+  --input results/game_plan_3/phase2_exact_01 \
+  --out results/game_plan_3/phase2_exploration_repeat
+```
+
+### Reproduce from the historical archives
+
+These commands require the original local Phase 6 results under `results/` and the verified Phase 1 folder `results/game_plan_3/controlled_20261227_174417`. A fresh clone alone lacks those archives. Keep the original source versions and exported files. Step 2.4 launches simulator checks. Step 2.5 reconstructs routes. Step 2.6 reads saved outputs. Use new paths for repeat runs and proceed only after each summary passes.
+
+```bash
+root=results/game_plan_3
+python -m scripts.game_plan_3.phase2_validation \
+  --workers 4 --out "$root/phase2_validation_recheck" &&
+python -m scripts.game_plan_3.phase2_experiment \
+  --validation "$root/phase2_validation_recheck" --out "$root/phase2_exact_recheck" &&
+python -m scripts.game_plan_3.phase2_exploration \
+  --input "$root/phase2_exact_recheck" --out "$root/phase2_exploration_recheck"
+```
+
+Keep each output directory and its sibling `_review.zip`. Check summary.json and protocol.json before reading the tables. If an input hash differs, preserve the evidence and check the archive version, source hashes and serialization. Do not replace the recorded hashes to make the comparison pass.

@@ -36,3 +36,7 @@ S2 and S3 differed in several ways. The results cannot tell us how much of the g
 - If learning loses, examine training stability and generalization before drawing conclusions about the approach.
 
 The intended contribution is an explanation of when different scheduling rules succeed, supported by fair comparisons. Claims of novelty depend on the [literature review](literature_review.md). Synthetic results alone cannot establish field performance.
+
+## Phase 2 implications
+
+The sign of the scheduling gap on C0 changes when the same targets are reweighted. Keep the target population fixed within each reference and corruption pair. Ask whether a planner protects first observations under misplaced or missing support, and how much detection or distance it sacrifices on reliable maps. See [Phase 3 recommendations](phase3_recommendations.md).

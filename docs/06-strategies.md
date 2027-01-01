@@ -79,3 +79,7 @@ class LowestIDStrategy(BaseStrategy):
 ```
 
 Use `Simulator(config, sensor, LowestIDStrategy())` after preparing config and sensor as in [simulation](04-simulation.md). Stateful policies override `reset` to clear their state. To register a new experimental condition, update the runner's validation, policy construction and `strategy_metadata`, then add tests and document its information use. RL/HRL remains future work.
+
+## Matched research controls
+
+C-A and C-B enforce a complete cycle before repeating a sweep. C-C and S3 permit immediate repeats. C-A and C-C score a frozen prior. C-B and S3 use updated beliefs. Passing through a region can detect the target without completing a sweep. The [control definitions](17-phase1-controls.md) belong to the study scripts. They do not add new strategy names to the original CLI. [Exact scoring](18-exact-evaluation.md) also covers S2 and S6.

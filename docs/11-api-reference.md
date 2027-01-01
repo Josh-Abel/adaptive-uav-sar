@@ -1774,3 +1774,8 @@ Check immutable inputs, durable results and every exported CSV under lock.
 ### `adaptive_uav_sar/run_experiments.py`
 
 `main(argv: list[str] | None = None) -> int` implements validate, run, resume, status and export. Use the CLI examples on [page 14](14-batch-execution.md).
+
+## Exact sensor evaluation
+
+- [evaluate_schedule](../adaptive_uav_sar/exact_evaluation/expectations.py) takes cumulative observation distances and keyword arguments `p_true`, `budget` and optional `checkpoints`. Its immutable SensorExpectations result gives available and expected attempts, detection and failure probabilities, first and later hit probabilities, expected penalized distance, normalized AUC and checkpoint pairs.
+- [build_all_miss_trajectory](../adaptive_uav_sar/exact_evaluation/trajectory.py) accepts policy, config and initial belief, plus keyword-only `p_assumed`, `placeholder_target` and optional target and traversal masks. The placeholder supplies private simulator metadata. Retain the planner likelihood during forced misses. See the [validity conditions and example](18-exact-evaluation.md).

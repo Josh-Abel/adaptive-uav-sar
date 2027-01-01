@@ -2,7 +2,7 @@
 
 [Overview](README.md) / [Progress](implementation_progress.md)
 
-Phase numbers identify work areas. Phase 1 is complete. Phase 2 is next. Begin literature and map design in parallel. Verify the sensor calculation as the second experimental phase. Keep the final test landscapes unseen until the conventional and learned policies are frozen.
+Phases 1 and 2 are complete. Phase 3 is next. Literature comparisons should inform the later map design. Keep final landscapes unseen until policies are frozen.
 
 ## Phase 0 | Finalize the plan
 
@@ -20,11 +20,15 @@ Use the original C0-C6 maps. Add matched frozen and updated scoring controls, ke
 
 ## Phase 2 | Check exact sensor expectations
 
+**Complete.** The [scientific report](phase2_experimental_findings.md) and [technical guide](../../docs/18-exact-evaluation.md) document scope, tolerances, Monte Carlo checks and discrepancies. Original criteria follow.
+
 Derive the detection and distance equations independently. Check hand examples, original seeded flights and independent sampled simulations for fixed and adaptive policies. Keep both evaluation methods available.
 
 **Finish when** a validation report states which policies and sensors qualify, explains discrepancies and records the numerical tolerances. Use sampled evaluation for unverified cases.
 
 ## Phase 3 | Establish the research contribution
+
+**Next.** Start with the [comparison criteria](phase3_recommendations.md).
 
 Extend the [reading list](literature_review.md) in parallel with controls. Compare the closest studies on their assumptions, evaluation populations and competing planners.
 

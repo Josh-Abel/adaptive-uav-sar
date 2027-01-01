@@ -73,3 +73,7 @@ The full pilot has completed and passed its final audit. Batch execution, safe r
 The controlled experiment and analysis are complete: 30 sensor seeds, 66,540 physical episodes, 223,800 reconstructed requests, and no infrastructure errors. The physical workload detection rate was 93.75%; use matched scientific populations rather than this workload rate to compare policies.
 
 On Group B at E0, fixed ranked S2 detected 94.59% of outcomes versus 85.33% for adaptive greedy S3. Adaptive search can still perform well when regional guidance is useful. Flooring helps restore search capability in entirely unsupported regions. Belief improvement alone does not guarantee physical recovery; sensor misses also make repeated observation opportunities important. These findings are conditional on one synthetic reference map and selected targets. Read [statistical analysis](16-statistical-analysis.md) and [experimental findings](../SAR-research-gameplans/GamePlan2/experimental_findings.md). No RL/HRL policy has been implemented.
+
+## What determines whether a revisit helps?
+
+A second attempt at one cell adds 16 percentage points to that cell’s detection probability when the sensor succeeds 80% of the time. A first attempt elsewhere adds 80 points for that other cell. The mission-level value depends on how much target probability each cell carries and what it costs to reach it. Compare the [exact results by map](../SAR-research-gameplans/GamePlan3/phase2_experimental_findings.md) and the [evaluation assumptions](18-exact-evaluation.md).

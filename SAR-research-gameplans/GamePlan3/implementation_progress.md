@@ -1,8 +1,12 @@
 # Implementation progress
 
+## 1 January 2027 | Phase 2 closeout
+
+**Complete.** The [scientific report](phase2_experimental_findings.md) covers the exact method, validation, primary study and exploratory analyses. The [technical guide](../../docs/18-exact-evaluation.md) links the reproduction workflow. Historical Phase 1 estimates are preserved. Next is [Phase 3](phase3_recommendations.md), a comparison with prior research on incorrect priors and revisit scheduling.
+
 ## 1 January 2027 | Step 2.6 exploratory calculations
 
-**Workspace checks passed. Mac regression and reproduction pending.** The [analysis](../../scripts/game_plan_3/phase2_exploration.py) uses the verified Step 2.5 exports without running flights. The original selected-target analysis remains primary. The scientific report is pending review of these exploratory results.
+**Mac reproduction complete.** All 1,027 tests passed in 288.174 seconds with Python 3.11.18 and NumPy 2.4.6. The 1,006 previous tests and 21 additions passed. The script, Step 2.5 summary and five numerical input hashes matched. All nine exploratory CSVs matched the workspace byte for byte. No additional flights ran. The [analysis](../../scripts/game_plan_3/phase2_exploration.py) uses the verified Step 2.5 exports without running flights. The original selected-target analysis remains primary.
 
 - Across 42 routes, split unseen C0 probability mass into zero-prior regions, zero-prior cells in positive regions and positive-prior cells. Include transit observations. Separate the fixed-route detection ceiling from residual sensor failure. Export all 175 S3 region records with zero-based indices.
 - Split the full-grid S3 minus C-B detection gap according to whether S3 observed each cell. Across C1 through C6, unobserved cells contributed -6.938 percentage points and observed cells contributed +2.737, giving -4.201 overall. These are paired differences, not raw missing mass.
@@ -11,7 +15,7 @@
 
 ### Reproduction
 
-Run `python -m unittest discover -s unittests -p 'test_phase2_exploration.py' -v` and the full regression. All 21 [new tests](../../unittests/test_phase2_exploration.py) and all 211 available workspace tests passed. Expect 1,027 Mac tests if the baseline is unchanged.
+Run `python -m unittest discover -s unittests -p 'test_phase2_exploration.py' -v` and the full regression. All 21 [new tests](../../unittests/test_phase2_exploration.py) and all 211 available workspace tests passed.
 
 From the repository root run `python -m scripts.game_plan_3.phase2_exploration --out results/game_plan_3/phase2_exploration_01`. The default input is `results/game_plan_3/phase2_exact_01`. Use `--input` to locate the same verified exports elsewhere. The command verifies the 28 manifest entries and pins five numerical inputs by SHA-256. Use a fresh destination outside the input directory. Check summary.json, protocol.json and nine CSVs in the sibling review ZIP. Retain failure.txt if a run fails.
 
@@ -26,7 +30,7 @@ From the repository root run `python -m scripts.game_plan_3.phase2_exploration -
 - Exploratory evaluation scores 420,000 cell-map-policy combinations. Verify that C0 matches every archived ground truth and sum over the full valid grid with fixed reference weights. Independently check detection and expected penalty by summing marginal gains over actual observation events. The reference distribution is used for evaluation only, except that C0 itself supplies the reference prior.
 - Use exact step curves, including ties and the budget boundary. Check integrated AUC, complement and first/later identities, paired contributions, both forms of the interaction and the historical decomposition. Generate the supplementary comparison only after saving independent tables. Historical sampling intervals remain in Phase 1. These exact expectations are conditional on one synthetic landscape.
 
-### Preliminary workspace results
+### Reproduced controlled results
 
 All four values from the supplementary review matched to two decimals on the selected targets. S2 detection was 96.75% and S3 detection was 84.41%. S3 minus S2 was -12.34 percentage points and +1,431.86 expected penalized distance units. Under full cycles C-B minus C-A was +0.130 points. The interaction was +66.948 points.
 

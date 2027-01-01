@@ -111,3 +111,7 @@ for visit in result.region_history:
 ```
 
 Use this for debugging a single policy. For matched experimental conditions, use the [runner](08-runner.md).
+
+## Reconstructing a route for exact evaluation
+
+The [Phase 2 trajectory builder](../adaptive_uav_sar/exact_evaluation/trajectory.py) runs the simulator with successful detection suppressed. It preserves normal movement, transit observations, sweep boundaries and eligible negative updates. An ordinary run ends at its first hit and must match the corresponding route prefix through that event. See the [checks and limits](18-exact-evaluation.md).

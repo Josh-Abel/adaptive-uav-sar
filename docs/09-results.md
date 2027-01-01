@@ -165,3 +165,7 @@ The completed pilot contains 6,654 physical results for 22,380 analysis requests
 The controlled dataset contains 66,540 physical episodes and 223,800 reconstructed requests. Use `analysis/analyze_controlled.py` on the audited exports. Group B provides balanced matched strategy comparisons, Group A provides scenario-specific comparisons, and Group C provides matched flooring comparisons. Reused canonical results do not add independent observations.
 
 Failures remain in the cumulative detection denominator and receive the full budget for the derived penalized distance. Never substitute that penalty for actual travel or raw detection distance. Successful-only distance is a secondary metric. Belief recovery, region selection, physical entry, observation and detection are distinct events. Exclude nonoperational belief values and do not extend posterior trajectories past termination. See [statistical analysis](16-statistical-analysis.md) for uncertainty, paired effects, recovery diagnostics and generated plots.
+
+## Exact research outputs
+
+An exact condition is a map, policy and coordinate with the sensor outcomes averaged analytically. A historical episode is one sampled realization. Avoid pooling these rows. The [Phase 2 output guide](18-exact-evaluation.md) distinguishes opportunity counts from realized attempts, percentage points from fractions and selected-target results from full-grid results.

@@ -1,5 +1,9 @@
 # Research decisions
 
+## 1 January 2027 | After Phase 2
+
+Use verified exact scoring for the tested deterministic policies under the current independent sensor model. Preserve the sampled archive and use sampled checks for any extension until verified. Keep incorrect priors central. Record deadline detection and penalized distance separately because their rankings can differ. The [report](phase2_experimental_findings.md) labels exploratory diagnostics. Phase 3 will compare related work before selecting new baselines. No switching distance or future test threshold has been chosen.
+
 ## 28 December 2026 | Research direction after Phase 1
 
 Josh selected regional search decisions under incorrect probability maps as the primary focus. Retain belief recovery as a supporting question. Compare first observations and repeat opportunities when the map misplaces mass, exaggerates confidence or excludes the target. The C0 comparison and support breakdown in the [findings](phase1_experimental_findings.md) are exploratory. The original protocol remains intact. Future experiments should define map-specific comparisons before evaluation.

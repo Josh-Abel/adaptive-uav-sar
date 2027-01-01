@@ -4,9 +4,11 @@ A modular Python simulator for studying how drone search strategies recover from
 
 **How should a UAV divide a limited flight budget between searching new regions and revisiting earlier ones when the initial probability map is wrong and the sensor can miss the target?**
 
-[Game Plan 3](SAR-research-gameplans/GamePlan3/README.md) · [Phase 1 findings](SAR-research-gameplans/GamePlan3/phase1_experimental_findings.md) · [Run the study](scripts/game_plan_3/README.md)
+[Game Plan 3](SAR-research-gameplans/GamePlan3/README.md) · [Phase 1 findings](SAR-research-gameplans/GamePlan3/phase1_experimental_findings.md) · [Phase 2 report](SAR-research-gameplans/GamePlan3/phase2_experimental_findings.md) · [Run the study](scripts/game_plan_3/README.md)
 
-On six corrupted versions of one synthetic landscape, Bayesian greedy search detected 94.33% of selected cases with a full sweep cycle and 84.59% with unrestricted revisits. The next experiment checks how sensor randomness affects the comparison. These results apply to the selected coordinates and fixed maps.
+On the same 45 selected target locations across six corrupted versions of one synthetic landscape, full-cycle Bayesian search (C-B) achieved 96.43% exact detection by the deadline. Unrestricted revisits (S3) achieved 84.41%. The original sampled estimates were 94.33% and 84.59%. Both policies update their beliefs.
+
+When all cells receive their reference probabilities, S3 wins on the reference map and four of six corrupted maps. Two large losses leave it 4.20 percentage points behind C-B on average across the corruptions. See [how the evaluation works](docs/18-exact-evaluation.md) before comparing these populations.
 
 ## How it works
 
@@ -207,7 +209,7 @@ The synthetic simulator runs independently of [SAREnv](https://github.com/namurp
 python -m unittest discover -s unittests -p 'test_*.py' -v
 ```
 
-Game Plan 3 Phase 1 is complete. The Mac regression passed 922 tests. The study ran 47,250 flights and reproduced 18,900 historical S2/S3 outcomes on eight checked fields. See the [Phase 1 guide](docs/17-phase1-controls.md).
+Game Plan 3 Phases 1 and 2 are complete. The Phase 2 Mac regression passed 1,027 tests. The [Phase 1 study](docs/17-phase1-controls.md) ran 47,250 flights and reproduced 18,900 historical S2/S3 outcomes on eight fields. [Phase 2](SAR-research-gameplans/GamePlan3/phase2_experimental_findings.md) verified 56,700 archived outcomes across six policies and computed exact expectations on 42 routes. [Phase 3](SAR-research-gameplans/GamePlan3/game_plan_3.md) will compare the research question with prior work.
 
 ### Historical Game Plan 2 study
 

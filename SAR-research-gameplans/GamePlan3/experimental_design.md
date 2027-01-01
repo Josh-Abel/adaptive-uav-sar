@@ -1,6 +1,6 @@
 # Experimental design
 
-**Status, 28 December 2026.** Phase 1 is complete. The original protocol follows. The subsequent [findings](phase1_experimental_findings.md) distinguish the planned contrasts from the exploratory comparison with C0. For future independent landscapes, a proposed secondary endpoint is the within-landscape change in each scheduling contrast from reference to corrupted map. Use the same target population and weights within each pair. Finalize this before new evaluation.
+**Status, 1 January 2027.** Phases 1 and 2 are complete. Preserve the original protocol below. See the [sampled findings](phase1_experimental_findings.md) and [exact results](phase2_experimental_findings.md).
 
 [Overview](README.md) / [Roadmap](game_plan_3.md) / [Decision log](research_decisions.md)
 
@@ -64,6 +64,8 @@ Distinguish identical choices through termination from an observed difference. I
 - For the historical table, keep full seed streams together when estimating sensor uncertainty. Do not infer landscape generalization. Save the configuration, code revision, input identifiers, checks and paired results.
 
 ## Phase 2 exact evaluation
+
+**Execution note.** The primary population kept the original 45 coordinates equally weighted within each map. Average C1 through C6 equally and report C0 separately. Full-grid reference weighting was planned for Step 2.5 as exploratory. Step 2.6 added the conditional 45-cell weights, support and coverage diagnostics, weighted contributions and lead changes after inspection. Treat these as exploratory in subsequent comparisons. See [validation and reconstruction](../../docs/18-exact-evaluation.md).
 
 Follow the route conditional on every observation being a miss. Continue normal Bayesian updates with the configured likelihood. Suppress successful termination for this diagnostic without setting the likelihood to zero. A deterministic policy sees the same history as an ordinary mission up to its first hit, provided no other informative observations occur and the actor cannot see the target.
 
