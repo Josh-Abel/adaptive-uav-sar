@@ -1,8 +1,23 @@
 # Implementation progress
 
+## 1 January 2027 | Step 2.6 exploratory calculations
+
+**Workspace checks passed. Mac regression and reproduction pending.** The [analysis](../../scripts/game_plan_3/phase2_exploration.py) uses the verified Step 2.5 exports without running flights. The original selected-target analysis remains primary. The scientific report is pending review of these exploratory results.
+
+- Across 42 routes, split unseen C0 probability mass into zero-prior regions, zero-prior cells in positive regions and positive-prior cells. Include transit observations. Separate the fixed-route detection ceiling from residual sensor failure. Export all 175 S3 region records with zero-based indices.
+- Split the full-grid S3 minus C-B detection gap according to whether S3 observed each cell. Across C1 through C6, unobserved cells contributed -6.938 percentage points and observed cells contributed +2.737, giving -4.201 overall. These are paired differences, not raw missing mass.
+- Compare equal weights on the 45 selected cells, C0 weights normalized on the same cells and C0 weights on the entire grid. The selected cells contain 2.0974% of C0 mass. On C0 the respective gaps were -7.658, +2.389 and +3.426 points. On C1 through C6 the corresponding means were -12.014, -3.056 and -4.201 points. Average the six corrupted maps equally and keep C0 separate.
+- Compare selected-target cumulative detection at the union of event distances. Apply simultaneous changes together. Ignore ties within 1e-12 probability when counting reversals. The initial lead is recorded separately from the seven pooled lead reversals. C-B took the final lead at 6,621.68 distance units. This observation is specific to these curves.
+
+### Reproduction
+
+Run `python -m unittest discover -s unittests -p 'test_phase2_exploration.py' -v` and the full regression. All 21 [new tests](../../unittests/test_phase2_exploration.py) and all 211 available workspace tests passed. Expect 1,027 Mac tests if the baseline is unchanged.
+
+From the repository root run `python -m scripts.game_plan_3.phase2_exploration --out results/game_plan_3/phase2_exploration_01`. The default input is `results/game_plan_3/phase2_exact_01`. Use `--input` to locate the same verified exports elsewhere. The command verifies the 28 manifest entries and pins five numerical inputs by SHA-256. Use a fresh destination outside the input directory. Check summary.json, protocol.json and nine CSVs in the sibling review ZIP. Retain failure.txt if a run fails.
+
 ## 31 December 2026 | Step 2.5 controlled exact evaluation
 
-**Workspace experiment complete. Mac regression and reproduction pending.** The [runner](../../scripts/game_plan_3/phase2_experiment.py) reads the verified Phase 6 and Phase 1 archives and the Mac Step 2.4 validation folder. The [tables](../../scripts/game_plan_3/phase2_tables.py), [figures](../../scripts/game_plan_3/phase2_figures.py) and [tests](../../unittests/test_phase2_experiment.py) are separate from the fingerprinted simulator. The workspace used Python 3.12.16, NumPy 2.3.5 and Matplotlib 3.10.8. No Git HEAD was available here. See protocol.json for source and input hashes.
+**Mac reproduction complete.** The Mac ran 1,006 tests in 270.815 seconds with Python 3.11.18 and NumPy 2.4.6 at Git HEAD b5b2137466e05f6fe2140bbbb4460e96806aedbb. All 983 retained tests and 23 additions passed. All 28 archived file hashes verified. All 15 CSVs matched the workspace. Seven PNGs differed across Matplotlib versions. Maximum detection and recursive distance discrepancies were 1.11e-16 and 3.64e-12 respectively. The [runner](../../scripts/game_plan_3/phase2_experiment.py) reads the verified Phase 6 and Phase 1 archives and the Mac Step 2.4 validation folder. The [tables](../../scripts/game_plan_3/phase2_tables.py), [figures](../../scripts/game_plan_3/phase2_figures.py) and [tests](../../unittests/test_phase2_experiment.py) are separate from the fingerprinted simulator. The workspace used Python 3.12.16, NumPy 2.3.5 and Matplotlib 3.10.8. No Git HEAD was available here. See protocol.json for source and input hashes.
 
 ### Design and audit
 
@@ -21,7 +36,7 @@ With reference weights, S3 minus C-B changed from +3.426 points on C0 to -4.201 
 
 ### Reproduction
 
-All 23 new tests and all 190 tests in the available workspace subset passed. The Mac baseline predicts 1,006 total tests. Run `python -m unittest discover -s unittests -p 'test_phase2_experiment.py' -v`, then the full regression. From the repository root run `python -m scripts.game_plan_3.phase2_experiment --out results/game_plan_3/phase2_exact_01`. Use a fresh output path for each execution. The default validation folder is results/game_plan_3/phase2_validation_01. Review report.md, audit.json and the sibling review ZIP. Preserve any failure evidence. Step 2.6 follows Mac verification.
+All 23 new tests and all 190 tests in the available workspace subset passed. Run `python -m unittest discover -s unittests -p 'test_phase2_experiment.py' -v`, then the full regression. From the repository root run `python -m scripts.game_plan_3.phase2_experiment --out results/game_plan_3/phase2_exact_01`. Use a fresh output path for each execution. The default validation folder is results/game_plan_3/phase2_validation_01. Review report.md, audit.json and the sibling review ZIP. Preserve any failure evidence.
 
 ## 30 December 2026 | Step 2.4 independent validation
 
